@@ -1,0 +1,188 @@
+/* Booking calendar for administrators: one page with the month, the day details and the add-dates form. */
+
+.acal {
+  --acal-ink: #1e2925;
+  --acal-muted: #68746e;
+  --acal-line: #e4e1d6;
+  --acal-card: #ffffff;
+  --acal-page: #f7f5ee;
+  --acal-accent: #1e5948;
+  --acal-accent-ink: #ffffff;
+  --acal-gold: #e6b85c;
+  --acal-danger: #8a2a1f;
+  color: var(--acal-ink);
+  font-size: .92rem;
+}
+
+html[data-theme="dark"] .acal {
+  --acal-ink: #e6efe9;
+  --acal-muted: #9fb3a8;
+  --acal-line: #2a3a33;
+  --acal-card: #15201c;
+  --acal-page: #0e1714;
+  --acal-accent: #3d9a7c;
+  --acal-accent-ink: #0e1714;
+  --acal-danger: #f5a79d;
+}
+
+/* Header */
+.acal-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.acal-kicker { margin: 0 0 2px; color: var(--acal-muted); font-size: .72rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.acal-head h1 { margin: 0; font-size: 1.6rem; letter-spacing: -.02em; }
+.acal-filter { display: flex; align-items: center; gap: 10px; }
+.acal-filter label { color: var(--acal-muted); font-weight: 700; font-size: .85rem; }
+.acal-select, .acal-form input:not([type="checkbox"]), .acal-form select {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--acal-line); border-radius: 12px;
+  background: var(--acal-card); color: var(--acal-ink); font: inherit;
+}
+.acal-select { width: auto; min-width: 220px; }
+.acal-select:focus-visible, .acal-form input:focus-visible, .acal-form select:focus-visible {
+  outline: 3px solid var(--acal-gold); outline-offset: 1px;
+}
+
+/* Layout: month and day details on the left, the add-dates form on the right */
+.acal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 22px; align-items: start; }
+.acal-main { display: grid; gap: 22px; min-width: 0; }
+.acal-side { position: sticky; top: 92px; }
+.acal-card {
+  background: var(--acal-card); border: 1px solid var(--acal-line); border-radius: 20px; padding: 22px;
+  box-shadow: 0 8px 24px rgba(20, 45, 36, .05);
+}
+
+/* Month */
+.acal-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.acal-month-nav h2 { margin: 0; font-size: 1.25rem; }
+.acal-nav {
+  width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--acal-line);
+  color: var(--acal-ink); text-decoration: none; font-size: 1.4rem; line-height: 1; background: var(--acal-card);
+}
+.acal-nav:hover { border-color: var(--acal-accent); color: var(--acal-accent); }
+.acal-nav:focus-visible { outline: 3px solid var(--acal-gold); outline-offset: 2px; }
+.acal-legend { display: flex; flex-wrap: wrap; gap: 14px; list-style: none; margin: 0 0 14px; padding: 0; color: var(--acal-muted); font-size: .8rem; }
+.acal-legend li { display: flex; align-items: center; gap: 6px; }
+.acal-dot { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid rgba(0, 0, 0, .08); }
+.acal-dot.is-available { background: #bfe3cc; }
+.acal-dot.is-limited { background: #f4d98c; }
+.acal-dot.is-full { background: #efc2bc; }
+
+.acal-weekdays, .acal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.acal-weekdays { margin-bottom: 8px; color: var(--acal-muted); font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; text-align: center; }
+.acal-week { margin-bottom: 8px; }
+.acal-day {
+  min-height: 78px; padding: 8px 9px; border-radius: 14px; border: 1px solid var(--acal-line);
+  background: var(--acal-card); color: var(--acal-ink); text-decoration: none;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0;
+}
+.acal-day:hover { border-color: var(--acal-accent); }
+.acal-day:focus-visible { outline: 3px solid var(--acal-gold); outline-offset: 2px; }
+.acal-num { font-weight: 800; font-size: 1rem; }
+.acal-meta { color: var(--acal-muted); font-size: .72rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acal-day.is-available { background: #eef8f2; border-color: #cfe8d8; }
+.acal-day.is-limited { background: #fff7e2; border-color: #f0dda6; }
+.acal-day.is-full { background: #fcefed; border-color: #efc8c3; }
+.acal-day.is-none { background: var(--acal-card); }
+.acal-day.is-past { opacity: .45; }
+.acal-day.is-outside { background: transparent; border-color: transparent; opacity: .35; pointer-events: none; }
+.acal-day.is-today { box-shadow: inset 0 0 0 2px var(--acal-accent); }
+.acal-day.is-selected { outline: 3px solid var(--acal-gold); outline-offset: 1px; }
+
+html[data-theme="dark"] .acal-day.is-available { background: #15352a; border-color: #24523f; }
+html[data-theme="dark"] .acal-day.is-limited { background: #3a3218; border-color: #6b5a25; }
+html[data-theme="dark"] .acal-day.is-full { background: #3a1f1c; border-color: #6b3a35; }
+
+/* Day details */
+.acal-day-head h2 { margin: 0; font-size: 1.2rem; }
+.acal-day-head p { margin: 4px 0 0; color: var(--acal-muted); }
+.acal-sub { margin: 20px 0 10px; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--acal-muted); }
+.acal-empty { margin: 0; color: var(--acal-muted); }
+.acal-slots, .acal-bookings { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.acal-slot {
+  display: grid; grid-template-columns: 96px minmax(80px, 1fr) auto auto; gap: 12px; align-items: center;
+  border: 1px solid var(--acal-line); border-radius: 14px; padding: 12px 14px;
+}
+.acal-slot.is-closed { opacity: .65; }
+.acal-slot-time { display: grid; gap: 4px; justify-items: start; }
+.acal-tag { font-size: .7rem; font-weight: 800; color: var(--acal-muted); border: 1px solid var(--acal-line); border-radius: 999px; padding: 1px 8px; }
+.acal-bar { height: 8px; border-radius: 999px; background: #eef2ef; overflow: hidden; }
+html[data-theme="dark"] .acal-bar { background: #22302b; }
+.acal-bar span { display: block; height: 100%; background: var(--acal-accent); }
+.acal-seats { color: var(--acal-muted); font-size: .82rem; white-space: nowrap; }
+.acal-booking { border: 1px solid var(--acal-line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
+.acal-booking-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acal-booking-who { color: var(--acal-muted); }
+.acal-booking-who small { display: block; margin-top: 2px; font-family: ui-monospace, Consolas, monospace; font-size: .75rem; }
+.acal-booking-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.acal-booking-actions form, .acal-slot form { margin: 0; }
+
+/* Buttons */
+.acal-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--acal-line);
+  background: var(--acal-card); color: var(--acal-ink); border-radius: 999px; padding: 8px 14px;
+  font: inherit; font-size: .84rem; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.acal-btn:hover { border-color: var(--acal-accent); color: var(--acal-accent); }
+.acal-btn:focus-visible { outline: 3px solid var(--acal-gold); outline-offset: 2px; }
+.acal-btn-primary { background: var(--acal-accent); border-color: var(--acal-accent); color: var(--acal-accent-ink); }
+.acal-btn-primary:hover { color: var(--acal-accent-ink); filter: brightness(1.08); }
+.acal-btn-quiet { padding: 6px 12px; font-size: .8rem; }
+.acal-btn-danger { color: var(--acal-danger); }
+.acal-btn-block { width: 100%; padding: 13px 16px; }
+
+/* Add-dates form */
+.acal-card-head h2 { margin: 0; font-size: 1.15rem; }
+.acal-card-head p { margin: 4px 0 16px; color: var(--acal-muted); font-size: .86rem; }
+.acal-form { display: grid; gap: 16px; }
+.acal-field { display: grid; gap: 6px; min-width: 0; }
+.acal-field > label, .acal-label { font-size: .8rem; font-weight: 700; color: var(--acal-muted); }
+.acal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.acal-help { color: var(--acal-muted); font-size: .76rem; }
+.acal-fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.acal-fieldset legend { font-size: .8rem; font-weight: 700; color: var(--acal-muted); padding: 0; margin-bottom: 6px; }
+.acal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.acal-chip { position: relative; display: inline-flex; }
+.acal-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.acal-chip span {
+  min-width: 46px; display: inline-flex; justify-content: center; padding: 8px 10px; border-radius: 999px;
+  border: 1px solid var(--acal-line); background: var(--acal-card); font-weight: 700; font-size: .82rem; cursor: pointer;
+  user-select: none;
+}
+.acal-chip:hover span { border-color: var(--acal-accent); }
+.acal-chip input:checked + span { background: var(--acal-accent); border-color: var(--acal-accent); color: var(--acal-accent-ink); }
+.acal-chip input:focus-visible + span { outline: 3px solid var(--acal-gold); outline-offset: 2px; }
+.acal-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.acal-presets button {
+  border: 0; background: transparent; color: var(--acal-accent); font: inherit; font-size: .8rem; font-weight: 700;
+  padding: 4px 8px; border-radius: 8px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.acal-presets button:focus-visible { outline: 3px solid var(--acal-gold); outline-offset: 2px; }
+.acal-switch { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--acal-line); border-radius: 12px; cursor: pointer; font-weight: 600; }
+.acal-switch input { width: 18px; height: 18px; accent-color: var(--acal-accent); }
+.acal-summary {
+  margin: 0; padding: 12px 14px; border-radius: 12px; background: #eef8f2; color: #1f4d3d; font-size: .88rem; line-height: 1.5;
+}
+.acal-summary[data-state="warn"] { background: #fff7e2; color: #66501f; }
+html[data-theme="dark"] .acal-summary { background: #15352a; color: #bfe8d0; }
+html[data-theme="dark"] .acal-summary[data-state="warn"] { background: #3a3218; color: #f2dfa8; }
+.acal-alert { border-radius: 12px; padding: 12px 14px; background: #fcefed; color: var(--acal-danger); }
+.acal-alert p { margin: 0; }
+.acal .errorlist { list-style: none; margin: 4px 0 0; padding: 0; color: var(--acal-danger); font-size: .8rem; }
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .acal-layout { grid-template-columns: minmax(0, 1fr) 330px; }
+}
+@media (max-width: 900px) {
+  .acal-layout { grid-template-columns: 1fr; }
+  .acal-side { position: static; }
+}
+@media (max-width: 560px) {
+  .acal-card { padding: 16px; border-radius: 16px; }
+  .acal-weekdays, .acal-week { gap: 5px; }
+  .acal-day { min-height: 56px; padding: 6px; border-radius: 10px; }
+  .acal-meta { display: none; }
+  .acal-slot { grid-template-columns: 1fr auto; }
+  .acal-slot .acal-bar { grid-column: 1 / -1; }
+  .acal-row { grid-template-columns: 1fr; }
+  .acal-select { width: 100%; min-width: 0; }
+  .acal-filter { width: 100%; }
+}

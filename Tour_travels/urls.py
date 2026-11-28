@@ -91,6 +91,8 @@ urlpatterns = [
     path('manage/schedules/<int:pk>/edit/', admin_schedule_views.admin_schedule_form, name='admin_schedule_edit'),
     path('manage/schedules/<int:pk>/delete/', admin_schedule_views.admin_schedule_delete,
          name='admin_schedule_delete'),
+    path('manage/schedules/<int:pk>/toggle/', admin_schedule_views.admin_schedule_toggle,
+         name='admin_schedule_toggle'),
     path('manage/scheduling/', admin_schedule_views.admin_scheduling, name='admin_scheduling'),
     path('manage/scheduling/<int:package_id>/', admin_schedule_views.admin_scheduling_edit,
          name='admin_scheduling_edit'),

@@ -3,7 +3,7 @@ Administrator pages for tour schedules (dates, times and capacity) and the booki
 All views here are administrator-only.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.db import transaction
@@ -13,11 +13,12 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import notifications, scheduling
 from .calendar_service import build_month
-from .forms import ScheduleRuleForm, TourScheduleBulkForm, TourScheduleForm
+from .forms import ScheduleRuleForm, TourScheduleBulkForm, TourScheduleForm, matching_dates
 from .models import Booking, ScheduleRule, TourPackage, TourSchedule
 from .views import staff_required
 
@@ -74,32 +75,68 @@ def admin_schedule_form(request, pk=None):
     return render(request, 'admin/schedule_form.html', {'form': form, 'schedule': schedule})
 
 
+SPAN_DAYS = 30  # the range the add-dates form starts with
+WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+# Client details never appear on the calendar. They are removed before the page is built.
+PRIVATE_BOOKING_FIELDS = ('email', 'phone', 'payment')
+
+
+def _create_dates(data):
+    """Create every date on the chosen weekdays, at each start time. Dates that exist are kept as they are.
+
+    All or nothing: if anything fails part way, nothing is left half-created. Returns (created, skipped).
+    """
+    created = skipped = 0
+    with transaction.atomic():
+        for day in matching_dates(data['start_date'], data['end_date'], data['weekdays']):
+            for start in data['start_times']:
+                _, was_created = TourSchedule.objects.get_or_create(
+                    package=data['package'], date=day, start_time=start,
+                    defaults={'capacity': data['capacity'], 'is_open': data['is_open']},
+                )
+                created += was_created
+                skipped += not was_created
+    return created, skipped
+
+
 @staff_required
 def admin_schedule_bulk(request):
-    if request.method == 'POST':
-        form = TourScheduleBulkForm(request.POST)
-        if form.is_valid():
-            data = form.cleaned_data
-            wanted = {int(d) for d in data['weekdays']}
-            created = skipped = 0
-            day = data['start_date']
-            while day <= data['end_date']:
-                if day.weekday() in wanted:
-                    _, was_created = TourSchedule.objects.get_or_create(
-                        package=data['package'], date=day, start_time=data['start_time'],
-                        defaults={'capacity': data['capacity'], 'is_open': data['is_open']},
-                    )
-                    created += was_created
-                    skipped += not was_created
-                day += timedelta(days=1)
-            notifications.log_activity(request.user, 'schedule.bulk',
-                                       f'Added {created} tour date(s) for {data["package"].title}')
-            messages.success(request, f'Added {created} tour date(s).'
-                                      + (f' {skipped} already existed and were left unchanged.' if skipped else ''))
-            return redirect('admin_schedules')
-    else:
-        form = TourScheduleBulkForm(initial={'start_date': timezone.localdate()})
-    return render(request, 'admin/schedule_bulk.html', {'form': form})
+    """Adds many dates from the calendar's form. A plain visit to this address shows the calendar."""
+    if request.method != 'POST':
+        return redirect('admin_calendar')
+    form = TourScheduleBulkForm(request.POST)
+    if form.is_valid():
+        data = form.cleaned_data
+        created, skipped = _create_dates(data)
+        notifications.log_activity(request.user, 'schedule.bulk',
+                                   f'Added {created} tour date(s) for {data["package"].title}')
+        text = f'Added {created} date(s) for {data["package"].title}.'
+        if skipped:
+            text += f' {skipped} already existed and were left unchanged.'
+        messages.success(request, text)
+        return redirect(f"{reverse('admin_calendar')}?tour={data['package'].pk}"
+                        f"&month={data['start_date']:%Y-%m}")
+    messages.error(request, 'No dates were added. Please fix the highlighted fields.')
+    today = timezone.localdate()
+    year, month = _month_from_value(request.POST.get('start_date', '')[:7], today)
+    return _calendar_page(request, _tour_from_value(request.POST.get('package')), year, month, '', form)
+
+
+@staff_required
+@require_POST
+def admin_schedule_toggle(request, pk):
+    """Open or close one start time for new bookings. Bookings already made are not changed."""
+    schedule = get_object_or_404(TourSchedule, pk=pk)
+    schedule.is_open = not schedule.is_open
+    schedule.save(update_fields=['is_open'])
+    state = 'open' if schedule.is_open else 'closed'
+    notifications.log_activity(request.user, 'schedule.toggled', f'{schedule} is now {state} for booking')
+    messages.success(request, f'{schedule.start_time:%H:%M} on {schedule.date:%d %b} is now {state} for new bookings.')
+    target = request.POST.get('next', '')
+    if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
+                                                 require_https=request.is_secure()):
+        return redirect(target)
+    return redirect('admin_calendar')
 
 
 @staff_required
@@ -170,30 +207,63 @@ def admin_scheduling_off(request, package_id):
     return redirect('admin_scheduling')
 
 
-@staff_required
-def admin_calendar(request):
-    """Administrator month view: booked seats against capacity for every tour or one tour."""
-    today = timezone.localdate()
-    tour_id = request.GET.get('tour', '')
-    package = None
-    if tour_id.isdigit():
-        package = TourPackage.objects.filter(pk=int(tour_id)).first()
-        if package is None:
-            raise Http404
+def _tour_from_value(value):
+    if value and str(value).isdigit():
+        return TourPackage.objects.filter(pk=int(value)).first()
+    return None
+
+
+def _month_from_value(value, today):
+    """(year, month) from 'YYYY-MM'. Anything missing, invalid or in the past shows the current month."""
     try:
-        year, month = (int(part) for part in request.GET.get('month', '').split('-'))
-        if not (1 <= month <= 12) or (year, month) < (today.year, today.month):
-            raise ValueError
-    except ValueError:
-        year, month = today.year, today.month
+        year, month = (int(part) for part in value.split('-'))
+        if 1 <= month <= 12 and (year, month) >= (today.year, today.month):
+            return year, month
+    except (AttributeError, ValueError):
+        pass
+    return today.year, today.month
+
+
+def _bulk_defaults(package, start):
+    return {
+        'package': package.pk if package else None,
+        'start_date': start,
+        'end_date': start + timedelta(days=SPAN_DAYS - 1),
+        'weekdays': [str(day) for day in range(7)],
+        'start_times': ['09:00'],
+        'capacity': 10,
+        'is_open': True,
+    }
+
+
+def _calendar_page(request, package, year, month, selected_iso, form):
+    today = timezone.localdate()
     cal = build_month(year, month, package, today, with_bookings=True)
-    selected_iso = request.GET.get('date', '')
     selected_day = next((d for w in cal['weeks'] for d in w if d['iso'] == selected_iso and d['in_month']), None)
+    if selected_day is not None:
+        for booking in selected_day['bookings']:
+            for field in PRIVATE_BOOKING_FIELDS:
+                booking.pop(field, None)
     return render(request, 'admin/calendar.html', {
         'cal': cal,
         'tours': TourPackage.objects.order_by('title'),
         'tour': package,
+        'tour_query': f'tour={package.pk}&' if package else '',
         'selected_day': selected_day,
-        'weekday_names': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-        'bulk_url': reverse('admin_schedule_bulk'),
+        'weekday_names': WEEKDAY_NAMES,
+        'form': form,
     })
+
+
+@staff_required
+def admin_calendar(request):
+    """The booking calendar: each month's dates and bookings, with the form for adding many dates."""
+    today = timezone.localdate()
+    tour_value = request.GET.get('tour', '')
+    package = _tour_from_value(tour_value)
+    if tour_value and package is None:
+        raise Http404
+    year, month = _month_from_value(request.GET.get('month', ''), today)
+    start = today if (year, month) == (today.year, today.month) else date(year, month, 1)
+    form = TourScheduleBulkForm(initial=_bulk_defaults(package, start))
+    return _calendar_page(request, package, year, month, request.GET.get('date', ''), form)

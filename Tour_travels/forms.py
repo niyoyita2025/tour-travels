@@ -1,4 +1,5 @@
 import re
+from datetime import time as clock_time, timedelta
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -550,20 +551,38 @@ class TourScheduleForm(StyledFormMixin, forms.ModelForm):
 WEEKDAY_CHOICES = [('0', 'Mon'), ('1', 'Tue'), ('2', 'Wed'), ('3', 'Thu'), ('4', 'Fri'), ('5', 'Sat'), ('6', 'Sun')]
 
 
+START_TIME_CHOICES = [(f'{hour:02d}:00', f'{hour:02d}:00') for hour in range(6, 21)]
+MAX_NEW_DATES = 1000  # one submit creates at most this many dates (days × start times)
+
+
+def matching_dates(start, end, weekdays):
+    """Every date from start to end (inclusive) that falls on one of the chosen weekdays (0 = Monday)."""
+    wanted = {int(day) for day in weekdays}
+    day = start
+    while day <= end:
+        if day.weekday() in wanted:
+            yield day
+        day += timedelta(days=1)
+
+
 class TourScheduleBulkForm(StyledFormMixin, forms.Form):
-    """Create many dates at once, for example every Saturday for three months."""
+    """Create many dates at once: a date range, the days of the week, and one or more start times."""
 
     MAX_DAYS = 366
 
     package = forms.ModelChoiceField(queryset=TourPackage.objects.all(), label='Tour')
-    start_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
-    end_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    start_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}), label='From')
+    end_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}), label='To')
     weekdays = forms.MultipleChoiceField(choices=WEEKDAY_CHOICES, widget=forms.CheckboxSelectMultiple,
                                          label='Days of the week')
-    start_time = forms.TimeField(initial='09:00', widget=forms.TimeInput(attrs={'type': 'time'}),
-                                 label='Start time')
-    capacity = forms.IntegerField(min_value=1, max_value=500, initial=10, label='Maximum clients (seats)')
+    start_times = forms.MultipleChoiceField(choices=START_TIME_CHOICES, initial=['09:00'],
+                                            widget=forms.CheckboxSelectMultiple, label='Start times')
+    capacity = forms.IntegerField(min_value=1, max_value=500, initial=10, label='Seats per date',
+                                  help_text='The most guests for each date and start time.')
     is_open = forms.BooleanField(required=False, initial=True, label='Open for booking straight away')
+
+    def clean_start_times(self):
+        return [clock_time.fromisoformat(value) for value in sorted(set(self.cleaned_data.get('start_times') or []))]
 
     def clean(self):
         cleaned = super().clean()
@@ -575,6 +594,13 @@ class TourScheduleBulkForm(StyledFormMixin, forms.Form):
                 raise forms.ValidationError(f'Create at most {self.MAX_DAYS} days at a time.')
             if start < timezone.localdate():
                 raise forms.ValidationError('Start date must be today or later.')
+            weekdays, times = cleaned.get('weekdays'), cleaned.get('start_times')
+            if weekdays and times:
+                count = sum(1 for _ in matching_dates(start, end, weekdays)) * len(times)
+                if count > MAX_NEW_DATES:
+                    raise forms.ValidationError(
+                        f'That would create {count} dates. Create at most {MAX_NEW_DATES} at a time: '
+                        'use a shorter range, fewer days or fewer start times.')
         return cleaned
 
 

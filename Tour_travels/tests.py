@@ -1167,7 +1167,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.client.post(reverse('admin_schedule_bulk'), {
             'package': self.package.pk, 'start_date': start.isoformat(),
             'end_date': (start + timedelta(days=13)).isoformat(), 'weekdays': ['5'],
-            'start_time': '09:00', 'capacity': 8, 'is_open': 'on'})
+            'start_times': ['09:00'], 'capacity': 8, 'is_open': 'on'})
         self.assertEqual(TourSchedule.objects.filter(package=self.package, start_time=clock(9, 0),
                                                      capacity=8).count(), 2)
 
@@ -1198,7 +1198,9 @@ class BookingCalendarTests(DataMixin, TestCase):
         schedule = self.slot(capacity=4)
         self.hold(self.user, schedule, guests=2, status=Booking.Status.CONFIRMED)
         self.assertEqual(self.client.get(reverse('admin_schedules')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('admin_schedule_bulk')).status_code, 200)
+        # The add-dates form lives on the calendar now; the old address simply opens the calendar.
+        self.assertRedirects(self.client.get(reverse('admin_schedule_bulk')), reverse('admin_calendar'),
+                             fetch_redirect_response=False)
         response = self.client.get(reverse('admin_calendar'), {
             'tour': self.package.pk, 'month': schedule.date.strftime('%Y-%m'),
             'date': schedule.date.isoformat()})
