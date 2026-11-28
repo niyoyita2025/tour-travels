@@ -23,7 +23,7 @@
 .star.is-half { background: linear-gradient(90deg, var(--gold) 50%, #cfd6d0 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* Photo mosaic: a large photo with two smaller ones beside it */
-.attr-photos { position: relative; display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; height: 420px; border-radius: 18px; overflow: hidden; }
+.attr-photos { position: relative; padding: 0; display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; height: 420px; border-radius: 18px; overflow: hidden; }
 .attr-photos.is-single { grid-template-columns: 1fr; }
 .attr-photo { display: block; background: #dfe6e1 center / cover no-repeat; transition: filter .2s; }
 .attr-photo:hover { filter: brightness(.92); }
