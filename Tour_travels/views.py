@@ -98,15 +98,54 @@ def destination_list(request):
     return render(request, 'destinations.html', {'page': page, 'q': q})
 
 
+RATING_LABELS = [(5, 'Excellent'), (4, 'Good'), (3, 'Average'), (2, 'Poor'), (1, 'Terrible')]
+REVIEW_SORTS = {'recent': '-created_at', 'highest': '-rating', 'lowest': 'rating'}
+
+
 def destination_detail(request, slug):
+    """An attraction page: title and rating, photos, About, The area, Reviews, and similar places.
+
+    Reviews are the published guest reviews of the tours that visit this destination.
+    """
     destination = get_object_or_404(Destination, slug=slug, is_active=True)
-    # The place first (details, gallery, map), then the published tours that visit it, with prices and
-    # their next open date, each linking to its booking calendar.
     tours = _with_next_dates(destination.packages.filter(is_active=True).order_by('price', 'title'))
+    photos = list(destination.photos.filter(is_active=True))
+
+    reviews = (Review.objects.filter(is_published=True, package__is_active=True, package__destinations=destination)
+               .select_related('user', 'package').distinct())
+    counts = dict(reviews.order_by().values_list('rating').annotate(n=Count('id', distinct=True)))
+    total = sum(counts.values())
+    average = round(sum(r * n for r, n in counts.items()) / total, 1) if total else None
+    breakdown = [{'stars': stars, 'label': label, 'count': counts.get(stars, 0),
+                  'percent': round(100 * counts.get(stars, 0) / total) if total else 0}
+                 for stars, label in RATING_LABELS]
+    sort = request.GET.get('sort', 'recent')
+    if sort not in REVIEW_SORTS:
+        sort = 'recent'
+    page = Paginator(reviews.order_by(REVIEW_SORTS[sort], '-created_at'), 10).get_page(request.GET.get('page'))
+    highlights = list(reviews.filter(rating__gte=4).order_by('-rating', '-created_at')[:3])
+
+    others = Destination.objects.filter(is_active=True).exclude(pk=destination.pk)
+    area = destination.location.split(',')[-1].strip() or destination.location
+    nearby = list(others.filter(location__icontains=area).order_by('-is_featured', 'name')[:4])
+    popular = list(others.exclude(pk__in=[d.pk for d in nearby]).order_by('-is_featured', 'name')[:8])
+
     return render(request, 'destination_detail.html', {
         'destination': destination,
-        'photos': destination.photos.filter(is_active=True),
+        'photos': photos,
         'tours': tours,
+        'review_page': page,
+        'review_sort': sort,
+        'review_total': total,
+        'review_average': average,
+        'breakdown': breakdown,
+        'highlights': highlights,
+        'nearby': nearby,
+        'popular': popular,
+        'review_tour': tours[0] if tours else None,
+        'questions': [f'How long should I spend at {destination.name}?',
+                      f'Which tours visit {destination.name}?',
+                      'What are the open dates and prices?'],
     })
 
 

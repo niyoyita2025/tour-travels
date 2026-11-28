@@ -86,7 +86,13 @@ class Destination(models.Model):
     recommended_duration = models.CharField('recommended visit length', max_length=80, blank=True,
                                             help_text='For example "2 to 3 hours" or "Half a day".')
     visitor_info = models.TextField('important visitor information', blank=True,
-                                    help_text='Opening hours, dress code, fees, photography rules and similar.')
+                                    help_text='Dress code, fees, photography rules and similar.')
+    # "Things to know" on the destination page: hours and contact details.
+    opening_hours = models.TextField(blank=True,
+                                     help_text='One line each, for example "Every day: 9:00 to 17:00 (last entry 16:00)".')
+    website = models.URLField('official website', blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    email = models.EmailField(blank=True)
     map_link = models.URLField(
         'map link (optional)', blank=True,
         help_text='A Google Maps link for this place. Leave blank to use an automatic map search.')
@@ -137,6 +143,14 @@ class Destination(models.Model):
     @property
     def activity_list(self):
         return _lines(self.activities)
+
+    @property
+    def hours_list(self):
+        return _lines(self.opening_hours)
+
+    @property
+    def has_contact(self):
+        return bool(self.website or self.phone or self.email)
 
 
 def _lines(text):

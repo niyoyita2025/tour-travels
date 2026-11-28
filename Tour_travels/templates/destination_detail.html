@@ -1,79 +1,297 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ destination.name }}{% endblock %}
 {% block meta_description %}{{ destination.short_text|truncatechars:150 }}{% endblock %}
-{% block body_attrs %}class="page-destinations"{% endblock %}
+{% block body_attrs %}class="page-destinations page-attraction"{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/destination.css' %}">{% endblock %}
 
 {% block content %}
-<section class="dest-hero has-bg"{% if destination.photo_url %} style="background-image:linear-gradient(rgba(10,40,33,.78),rgba(10,40,33,.78)),url('{{ destination.photo_url }}')"{% endif %}><div class="container">
-  <div class="breadcrumbs"><a href="{% url 'home' %}">Home</a> / <a href="{% url 'destinations' %}">Destinations</a> / {{ destination.name }}</div>
-  <span class="dest-eyebrow">{{ destination.location }}{% if destination.country and destination.country not in destination.location %} · {{ destination.country }}{% endif %}</span>
-  <h1>{{ destination.name }}</h1>
-  {% if destination.summary %}<p>{{ destination.summary }}</p>{% endif %}
-</div></section>
+{% comment %}
+  Attraction page, in this order: breadcrumb, title and rating, photos, a sticky section bar
+  (About, The area, Reviews), then similar places. Everything comes from this website's own data.
+{% endcomment %}
+<div class="container attr">
 
-<section class="dest-section"><div class="container dest-detail">
-  <article class="dest-article">
-    {% if destination.best_time or destination.recommended_duration %}
-    <div class="info-grid">
-      {% if destination.best_time %}<div class="info-card"><span>Best time to visit</span><strong>{{ destination.best_time }}</strong></div>{% endif %}
-      {% if destination.recommended_duration %}<div class="info-card"><span>Recommended visit</span><strong>{{ destination.recommended_duration }}</strong></div>{% endif %}
-      <div class="info-card"><span>Location</span><strong>{{ destination.location }}</strong></div>
-    </div>
-    {% endif %}
+  {# ---------- Breadcrumb and back link ---------- #}
+  <nav class="attr-crumbs" aria-label="Breadcrumb">
+    <a href="{% url 'home' %}">Home</a> <span aria-hidden="true">›</span>
+    <a href="{% url 'destinations' %}">Destinations</a> <span aria-hidden="true">›</span>
+    {% if destination.country %}<span>{{ destination.country }}</span> <span aria-hidden="true">›</span>{% endif %}
+    <span>{{ destination.location }}</span> <span aria-hidden="true">›</span>
+    <span aria-current="page">{{ destination.name }}</span>
+  </nav>
+  <a class="attr-back" href="{% url 'destinations' %}">‹ See all destinations</a>
 
-    <h2>About this place</h2>
-    <div class="dest-text">{{ destination.description|linebreaksbr }}</div>
-
-    {% if destination.attraction_list or destination.activity_list %}
-    <div class="incl-grid" style="margin-top:22px">
-      {% if destination.attraction_list %}<div><h2>Attractions</h2><ul class="incl-list yes">{% for item in destination.attraction_list %}<li>{{ item }}</li>{% endfor %}</ul></div>{% endif %}
-      {% if destination.activity_list %}<div><h2>Things to do</h2><ul class="incl-list yes">{% for item in destination.activity_list %}<li>{{ item }}</li>{% endfor %}</ul></div>{% endif %}
-    </div>
-    {% endif %}
-
-    {% if destination.travel_info %}<h2>Getting there</h2><div class="dest-text">{{ destination.travel_info|linebreaksbr }}</div>{% endif %}
-    {% if destination.accommodation_info %}<h2>Where to stay</h2><div class="dest-text">{{ destination.accommodation_info|linebreaksbr }}</div>{% endif %}
-    {% if destination.visitor_info %}<h2>Important visitor information</h2><div class="dest-text notice">{{ destination.visitor_info|linebreaksbr }}</div>{% endif %}
-
-    {% if photos %}
-      <h2>Gallery</h2>
-      <div class="gallery">
-        {% for photo in photos %}<figure><img src="{{ photo.image.url }}" alt="{{ photo.caption|default:destination.name }}" loading="lazy">{% if photo.caption %}<figcaption>{{ photo.caption }}</figcaption>{% endif %}</figure>{% endfor %}
+  {# ---------- Title, rating, actions ---------- #}
+  <header class="attr-head">
+    <div>
+      <h1>{{ destination.name }}</h1>
+      <div class="attr-rating">
+        {% if review_average %}
+          <strong>{{ review_average }}</strong>
+          <span class="stars" aria-label="{{ review_average }} out of 5">{% include '_stars.html' with value=review_average %}</span>
+          <a href="#reviews">({{ review_total }} review{{ review_total|pluralize }})</a>
+        {% else %}
+          <a href="#reviews">No reviews yet</a>
+        {% endif %}
+        <span class="attr-dot" aria-hidden="true">·</span>
+        <span>{{ destination.location }}</span>
       </div>
-    {% endif %}
-
-    <p class="dest-actions">
-      <a class="btn btn-dark" target="_blank" rel="noopener" href="{{ destination.map_url }}">Open in Google Maps ↗</a>
-      <a class="btn btn-light" href="{% url 'destinations' %}">← All destinations</a>
-    </p>
-  </article>
-
-  <aside class="dest-map-card" aria-label="Map of {{ destination.name }}">
-    <h2>Find it on the map</h2>
-    <div class="dest-map-frame">
-      <iframe title="Map of {{ destination.name }}" src="{{ destination.map_embed_url }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
     </div>
-    <p class="dest-map-note">{{ destination.name }} · {{ destination.location }}</p>
-  </aside>
-</div></section>
+    <div class="attr-actions">
+      <button type="button" class="attr-btn" data-save="{{ destination.slug }}" aria-pressed="false">
+        <span aria-hidden="true">♡</span> <span data-save-label>Save</span>
+      </button>
+      {% if review_tour %}<a class="attr-btn" href="{{ review_tour.get_absolute_url }}#write-review"><span aria-hidden="true">✎</span> Review</a>{% endif %}
+    </div>
+  </header>
 
-{% if tours %}
-<section class="page-section" id="tours"><div class="container">
-  <h2>Tours to {{ destination.name }}</h2>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Tour</th><th>Duration</th><th>Price</th><th>Next open date</th><th></th></tr></thead>
-    <tbody>
-      {% for tour in tours %}
-        <tr>
-          <td><a class="linkish" href="{{ tour.get_absolute_url }}">{{ tour.title }}</a></td>
-          <td>{{ tour.duration_days }} day{{ tour.duration_days|pluralize }}</td>
-          <td>USD {{ tour.price }} / guest</td>
-          <td>{% if tour.next_slot %}{{ tour.next_slot.date|date:"D j M" }} at {{ tour.next_slot.start_time|time:"H:i" }}{% else %}Ask us{% endif %}</td>
-          <td><a class="btn btn-dark btn-sm" href="{% url 'tour_calendar' tour.slug %}{% if tour.next_slot %}?date={{ tour.next_slot.date|date:'Y-m-d' }}{% endif %}">Book this tour</a></td>
-        </tr>
+  {# ---------- Photos: one large, two small, and a count ---------- #}
+  <section class="attr-photos{% if not photos %} is-single{% endif %}" aria-label="Photos of {{ destination.name }}">
+    <a class="attr-photo attr-photo-main" href="#photos"{% if destination.photo_url %} style="background-image:url('{{ destination.photo_url }}')"{% endif %}>
+      {% if not destination.photo_url %}<span class="attr-photo-empty">{{ destination.name }}</span>{% endif %}
+      <span class="visually-hidden">Main photo of {{ destination.name }}</span>
+    </a>
+    {% for photo in photos|slice:":2" %}
+      <a class="attr-photo" href="#photos" style="background-image:url('{{ photo.image.url }}')"><span class="visually-hidden">{{ photo.caption|default:destination.name }}</span></a>
+    {% endfor %}
+    {% if photos %}<a class="attr-photo-count" href="#photos">See all photos ({{ photos|length|add:1 }})</a>{% endif %}
+  </section>
+
+  {# ---------- Sticky section bar ---------- #}
+  <div class="attr-bar" id="attrBar">
+    <div class="attr-bar-title">
+      <strong>{{ destination.name }}</strong>
+      {% if review_average %}<span class="attr-bar-score">★ {{ review_average }}</span>{% endif %}
+    </div>
+    <nav class="attr-tabs" aria-label="Sections">
+      <a href="#about" class="is-active">About</a>
+      <a href="#area">The area</a>
+      <a href="#reviews">Reviews</a>
+    </nav>
+  </div>
+
+  <div class="attr-grid">
+    <div class="attr-main">
+
+      {# ================= About ================= #}
+      <section class="attr-section" id="about">
+        <h2>About</h2>
+        {% if destination.summary %}<p class="attr-lead">{{ destination.summary }}</p>{% endif %}
+        <div class="attr-text" data-clamp>{{ destination.description|linebreaksbr }}</div>
+        <button type="button" class="attr-more" data-more hidden>Read more</button>
+
+        {% if highlights %}
+          <h3>Why travellers love this</h3>
+          <div class="attr-quotes">
+            {% for review in highlights %}
+              <figure class="attr-quote">
+                <div class="stars small">{% include '_stars.html' with value=review.rating %}</div>
+                <blockquote>{{ review.comment|truncatechars:220 }}</blockquote>
+                <figcaption>{{ review.user.first_name|default:review.user.username }} · {{ review.created_at|date:"M Y" }}</figcaption>
+              </figure>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if destination.attraction_list or destination.activity_list %}
+          <div class="incl-grid attr-lists">
+            {% if destination.attraction_list %}<div><h3>Attractions</h3><ul class="incl-list yes">{% for item in destination.attraction_list %}<li>{{ item }}</li>{% endfor %}</ul></div>{% endif %}
+            {% if destination.activity_list %}<div><h3>Things to do</h3><ul class="incl-list yes">{% for item in destination.activity_list %}<li>{{ item }}</li>{% endfor %}</ul></div>{% endif %}
+          </div>
+        {% endif %}
+
+        <h3>Things to know</h3>
+        <div class="attr-know">
+          {% if destination.hours_list %}
+          <details open>
+            <summary>Hours</summary>
+            <ul class="attr-hours">{% for line in destination.hours_list %}<li>{{ line }}</li>{% endfor %}</ul>
+          </details>
+          {% endif %}
+          {% if destination.recommended_duration or destination.best_time %}
+          <details{% if not destination.hours_list %} open{% endif %}>
+            <summary>Planning your visit</summary>
+            {% if destination.recommended_duration %}<p><strong>Recommended visit:</strong> {{ destination.recommended_duration }}</p>{% endif %}
+            {% if destination.best_time %}<p><strong>Best time to visit:</strong> {{ destination.best_time }}</p>{% endif %}
+          </details>
+          {% endif %}
+          {% if destination.visitor_info %}
+          <details>
+            <summary>Important visitor information</summary>
+            <p>{{ destination.visitor_info|linebreaksbr }}</p>
+          </details>
+          {% endif %}
+          {% if destination.accommodation_info %}
+          <details>
+            <summary>Where to stay</summary>
+            <p>{{ destination.accommodation_info|linebreaksbr }}</p>
+          </details>
+          {% endif %}
+          <details>
+            <summary>Contact</summary>
+            <ul class="attr-contact">
+              {% if destination.website %}<li><a href="{{ destination.website }}" target="_blank" rel="noopener">Visit website ↗</a></li>{% endif %}
+              {% if destination.phone %}<li><a href="tel:{{ destination.phone|cut:' ' }}">Call {{ destination.phone }}</a></li>{% endif %}
+              {% if destination.email %}<li><a href="mailto:{{ destination.email }}">Email {{ destination.email }}</a></li>{% endif %}
+              {% if not destination.has_contact %}<li><a href="{% url 'contact' %}">Ask us about {{ destination.name }}</a></li>{% endif %}
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      {# ================= The area ================= #}
+      <section class="attr-section" id="area">
+        <h2>The area</h2>
+        <div class="attr-area">
+          <div>
+            <p class="attr-address"><strong>{{ destination.name }}</strong><br>{{ destination.location }}{% if destination.country %}, {{ destination.country }}{% endif %}</p>
+            {% if destination.travel_info %}<h3>Getting there</h3><p>{{ destination.travel_info|linebreaksbr }}</p>{% endif %}
+            <p><a class="btn btn-dark btn-sm" target="_blank" rel="noopener" href="{{ destination.map_url }}">Open in Google Maps ↗</a></p>
+            {% if nearby %}
+              <h3>Best nearby</h3>
+              <ul class="attr-nearby">
+                {% for place in nearby %}
+                  <li>
+                    <a href="{{ place.get_absolute_url }}" class="attr-nearby-img"{% if place.photo_url %} style="background-image:url('{{ place.photo_url }}')"{% endif %} aria-hidden="true" tabindex="-1"></a>
+                    <div><a class="linkish" href="{{ place.get_absolute_url }}">{{ place.name }}</a><small>{{ place.location }}</small></div>
+                  </li>
+                {% endfor %}
+              </ul>
+              <a class="linkish" href="{% url 'destinations' %}">See all</a>
+            {% endif %}
+          </div>
+          <div class="attr-map">
+            <iframe title="Map of {{ destination.name }}" src="{{ destination.map_embed_url }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          </div>
+        </div>
+
+        <div class="attr-ask" data-ask hidden>
+          <h3>Have questions about {{ destination.name }}?</h3>
+          <div class="attr-ask-chips">
+            {% for question in questions %}<button type="button" data-question="{{ question }}">{{ question }}</button>{% endfor %}
+          </div>
+          <form class="attr-ask-form" data-ask-form>
+            <label class="visually-hidden" for="attrAsk">Ask anything</label>
+            <input id="attrAsk" type="text" maxlength="300" placeholder="Ask anything about this place">
+            <button type="submit" aria-label="Ask">↑</button>
+          </form>
+        </div>
+      </section>
+
+      {% if tours %}
+      <section class="attr-section" id="tours">
+        <h2>Tours to {{ destination.name }}</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Tour</th><th>Duration</th><th>Price</th><th>Next open date</th><th></th></tr></thead>
+          <tbody>
+            {% for tour in tours %}
+              <tr>
+                <td><a class="linkish" href="{{ tour.get_absolute_url }}">{{ tour.title }}</a></td>
+                <td>{{ tour.duration_days }} day{{ tour.duration_days|pluralize }}</td>
+                <td>USD {{ tour.price }} / guest</td>
+                <td>{% if tour.next_slot %}{{ tour.next_slot.date|date:"D j M" }} at {{ tour.next_slot.start_time|time:"H:i" }}{% else %}Ask us{% endif %}</td>
+                <td><a class="btn btn-dark btn-sm" href="{% url 'tour_calendar' tour.slug %}{% if tour.next_slot %}?date={{ tour.next_slot.date|date:'Y-m-d' }}{% endif %}">Book this tour</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table></div>
+      </section>
+      {% endif %}
+
+      {# ================= Reviews ================= #}
+      <section class="attr-section" id="reviews">
+        <div class="attr-reviews-head">
+          <h2>Reviews</h2>
+          {% if review_tour %}<a class="attr-btn" href="{{ review_tour.get_absolute_url }}#write-review">Write a review</a>{% endif %}
+        </div>
+
+        <div class="attr-summary">
+          <div class="attr-score">
+            <strong>{{ review_average|default:"–" }}</strong>
+            <div class="stars">{% if review_average %}{% include '_stars.html' with value=review_average %}{% endif %}</div>
+            <span>{{ review_total }} review{{ review_total|pluralize }}</span>
+          </div>
+          <ul class="attr-bars">
+            {% for row in breakdown %}
+              <li><span>{{ row.label }}</span><span class="attr-bar-track"><span style="width:{{ row.percent }}%"></span></span><span>{{ row.count }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div id="photos">
+          <h3>Traveller photos ({% if destination.photo_url %}{{ photos|length|add:1 }}{% else %}{{ photos|length }}{% endif %})</h3>
+          <div class="gallery">
+            {% if destination.photo_url %}<figure><img src="{{ destination.photo_url }}" alt="{{ destination.name }}" loading="lazy"></figure>{% endif %}
+            {% for photo in photos %}<figure><img src="{{ photo.image.url }}" alt="{{ photo.caption|default:destination.name }}" loading="lazy">{% if photo.caption %}<figcaption>{{ photo.caption }}</figcaption>{% endif %}</figure>{% endfor %}
+          </div>
+        </div>
+
+        <div class="attr-sort">
+          <span>Sort by:</span>
+          <a href="?sort=recent#reviews" class="{% if review_sort == 'recent' %}is-active{% endif %}">Most recent</a>
+          <a href="?sort=highest#reviews" class="{% if review_sort == 'highest' %}is-active{% endif %}">Highest rated</a>
+          <a href="?sort=lowest#reviews" class="{% if review_sort == 'lowest' %}is-active{% endif %}">Lowest rated</a>
+        </div>
+
+        {% for review in review_page %}
+          <article class="attr-review">
+            <header>
+              <span class="attr-avatar" aria-hidden="true">{{ review.user.first_name|default:review.user.username|slice:":1"|upper }}</span>
+              <div><strong>{{ review.user.first_name|default:review.user.username }}</strong><small>Toured with us: <a class="linkish" href="{{ review.package.get_absolute_url }}">{{ review.package.title }}</a></small></div>
+            </header>
+            <div class="stars small">{% include '_stars.html' with value=review.rating %}</div>
+            <p>{{ review.comment|linebreaksbr }}</p>
+            <small class="attr-review-date">Written {{ review.created_at|date:"F j, Y" }}</small>
+          </article>
+        {% empty %}
+          <p class="attr-empty">No reviews yet. Guests can review a tour that visits {{ destination.name }} after their booking is confirmed.</p>
+        {% endfor %}
+
+        {% if review_page.has_other_pages %}
+          <nav class="attr-pages" aria-label="Review pages">
+            {% if review_page.has_previous %}<a href="?sort={{ review_sort }}&page={{ review_page.previous_page_number }}#reviews">‹ Previous</a>{% endif %}
+            <span>Page {{ review_page.number }} of {{ review_page.paginator.num_pages }}</span>
+            {% if review_page.has_next %}<a href="?sort={{ review_sort }}&page={{ review_page.next_page_number }}#reviews">Next ›</a>{% endif %}
+          </nav>
+        {% endif %}
+      </section>
+    </div>
+
+    {# ---------- Side card: score and booking ---------- #}
+    <aside class="attr-side">
+      <div class="attr-card">
+        {% if review_average %}
+          <div class="attr-card-score"><strong>{{ review_average }}</strong> <span class="stars small">{% include '_stars.html' with value=review_average %}</span></div>
+          <p>{{ review_total }} review{{ review_total|pluralize }} from our guests</p>
+        {% endif %}
+        {% if tours %}
+          <p class="attr-card-price">Tours from <strong>USD {{ tours.0.price }}</strong> / guest</p>
+          <a class="btn btn-primary btn-block" href="#tours">See tours and dates</a>
+        {% else %}
+          <a class="btn btn-primary btn-block" href="{% url 'contact' %}">Ask us about a visit</a>
+        {% endif %}
+        {% if destination.hours_list %}<p class="attr-card-hours"><strong>Hours:</strong> {{ destination.hours_list.0 }}</p>{% endif %}
+      </div>
+    </aside>
+  </div>
+
+  {# ---------- Also popular ---------- #}
+  {% if popular %}
+  <section class="attr-section attr-popular">
+    <div class="attr-reviews-head"><h2>Also popular with travellers</h2><a class="linkish" href="{% url 'destinations' %}">See all</a></div>
+    <div class="attr-cards">
+      {% for place in popular %}
+        <a class="attr-place" href="{{ place.get_absolute_url }}">
+          <span class="attr-place-img"{% if place.photo_url %} style="background-image:url('{{ place.photo_url }}')"{% endif %}></span>
+          <strong>{{ place.name }}</strong>
+          <small>{{ place.location }}</small>
+        </a>
       {% endfor %}
-    </tbody>
-  </table></div>
-</div></section>
-{% endif %}
+    </div>
+  </section>
+  {% endif %}
+</div>
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'js/destination.js' %}" defer></script>{% endblock %}

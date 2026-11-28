@@ -1,0 +1,170 @@
+/* Destination (attraction) page: breadcrumb, title and rating, photo mosaic, sticky section bar,
+   About / The area / Reviews, side card, and similar places. Uses the site's own colours. */
+
+.attr { padding-top: 22px; padding-bottom: 60px; }
+.attr-crumbs { font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+.attr-crumbs a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.attr-back { display: inline-block; margin: 14px 0 6px; font-size: .9rem; font-weight: 700; color: var(--forest); text-decoration: underline; text-underline-offset: 3px; }
+
+.attr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin: 6px 0 16px; }
+.attr-head h1 { margin: 0; font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.15; color: var(--forest); }
+.attr-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: .92rem; }
+.attr-rating a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.attr-dot { color: var(--muted); }
+.attr-actions { display: flex; gap: 10px; }
+.attr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--forest); background: transparent; color: var(--forest); font-weight: 700; font-size: .9rem; cursor: pointer; text-decoration: none; }
+.attr-btn:hover { background: var(--forest); color: #fff; }
+.attr-btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--forest); }
+
+/* Stars: full, half and empty */
+.stars { display: inline-flex; gap: 1px; color: #cfd6d0; font-size: 1.05rem; line-height: 1; }
+.stars.small { font-size: .9rem; }
+.star.is-full { color: var(--gold); }
+.star.is-half { background: linear-gradient(90deg, var(--gold) 50%, #cfd6d0 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Photo mosaic: a large photo with two smaller ones beside it */
+.attr-photos { position: relative; display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; height: 420px; border-radius: 18px; overflow: hidden; }
+.attr-photos.is-single { grid-template-columns: 1fr; }
+.attr-photo { display: block; background: #dfe6e1 center / cover no-repeat; transition: filter .2s; }
+.attr-photo:hover { filter: brightness(.92); }
+.attr-photo-main { grid-row: 1 / span 2; display: grid; place-items: center; }
+.attr-photos.is-single .attr-photo-main { grid-row: 1 / span 2; }
+.attr-photo-empty { font-size: 1.6rem; font-weight: 800; color: var(--forest); opacity: .5; }
+.attr-photo-count { position: absolute; right: 14px; bottom: 14px; background: rgba(255, 255, 255, .95); color: var(--forest); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: .85rem; box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
+
+/* Sticky section bar under the site header */
+.attr-bar { position: sticky; top: 76px; z-index: 15; background: var(--cream, #fbf8f1); border-bottom: 1px solid var(--line); margin-top: 18px; }
+html[data-theme="dark"] .attr-bar { background: #0e1714; }
+.attr-bar-title { display: none; justify-content: space-between; padding-top: 10px; font-size: .95rem; }
+.attr-bar.is-stuck .attr-bar-title { display: flex; }
+.attr-bar-score { color: var(--forest); font-weight: 800; }
+.attr-tabs { display: flex; gap: 26px; }
+.attr-tabs a { padding: 12px 0; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; }
+.attr-tabs a.is-active, .attr-tabs a:hover { color: var(--forest); border-bottom-color: var(--forest); }
+
+.attr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 36px; margin-top: 8px; }
+.attr-main, .attr-side, .attr-area > * { min-width: 0; }  /* wide tables and carousels scroll inside, never widen the page */
+.attr-section { padding: 30px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 150px; }
+.attr-section h2 { margin: 0 0 14px; color: var(--forest); }
+.attr-section h3 { margin: 22px 0 10px; color: var(--forest); font-size: 1.08rem; }
+.attr-lead { font-size: 1.05rem; font-weight: 600; margin: 0 0 10px; }
+.attr-text { line-height: 1.7; }
+.attr-text.is-clamped { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.attr-more { margin-top: 6px; background: none; border: 0; padding: 0; color: var(--forest); font-weight: 800; text-decoration: underline; cursor: pointer; }
+
+/* "Why travellers love this" quotes */
+.attr-quotes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 14px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.attr-quote { margin: 0; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; background: white; scroll-snap-align: start; }
+html[data-theme="dark"] .attr-quote, html[data-theme="dark"] .attr-card, html[data-theme="dark"] .attr-review { background: #15211d; }
+.attr-quote blockquote { margin: 8px 0; line-height: 1.55; }
+.attr-quote figcaption { font-size: .82rem; color: var(--muted); }
+
+/* Things to know: expandable rows */
+.attr-know details { border-top: 1px solid var(--line); }
+.attr-know details:last-child { border-bottom: 1px solid var(--line); }
+.attr-know summary { cursor: pointer; padding: 14px 0; font-weight: 700; list-style: none; display: flex; justify-content: space-between; }
+.attr-know summary::-webkit-details-marker { display: none; }
+.attr-know summary::after { content: '⌄'; font-size: 1.2rem; transition: transform .2s; }
+.attr-know details[open] summary::after { transform: rotate(180deg); }
+.attr-know details > :not(summary) { margin: 0 0 14px; }
+.attr-hours, .attr-contact { list-style: none; padding: 0; }
+.attr-hours li, .attr-contact li { padding: 3px 0; }
+.attr-contact a { color: var(--forest); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The area: details and nearby on the left, map on the right */
+.attr-area { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.attr-map { min-height: 320px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+.attr-map iframe { width: 100%; height: 100%; min-height: 320px; border: 0; display: block; }
+.attr-nearby { list-style: none; padding: 0; margin: 0 0 8px; }
+.attr-nearby li { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+.attr-nearby-img { width: 64px; height: 64px; border-radius: 10px; background: #dfe6e1 center / cover; flex: none; }
+.attr-nearby small { display: block; color: var(--muted); font-size: .82rem; }
+
+/* Questions box that hands the question to the site's travel assistant */
+.attr-ask { margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.attr-ask h3 { margin-top: 0; }
+.attr-ask-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.attr-ask-chips button { border: 1.5px solid var(--forest); background: transparent; color: var(--forest); border-radius: 999px; padding: 7px 14px; cursor: pointer; font-weight: 600; }
+.attr-ask-chips button:hover { background: var(--forest); color: #fff; }
+.attr-ask-form { display: flex; gap: 8px; border: 1.5px solid var(--forest); border-radius: 999px; padding: 4px 4px 4px 16px; }
+.attr-ask-form input { flex: 1; border: 0; background: transparent; outline: none; font: inherit; color: inherit; min-width: 0; }
+.attr-ask-form button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--forest); color: #fff; cursor: pointer; font-weight: 800; }
+
+/* Reviews */
+.attr-reviews-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.attr-reviews-head h2 { margin: 0; }
+.attr-summary { display: grid; grid-template-columns: 180px 1fr; gap: 24px; align-items: center; margin: 18px 0; }
+.attr-score strong { display: block; font-size: 2.6rem; color: var(--forest); line-height: 1; }
+.attr-score span { display: block; color: var(--muted); font-size: .88rem; margin-top: 6px; }
+.attr-bars { list-style: none; padding: 0; margin: 0; }
+.attr-bars li { display: grid; grid-template-columns: 80px 1fr 36px; gap: 10px; align-items: center; padding: 3px 0; font-size: .9rem; }
+.attr-bar-track { height: 10px; border-radius: 999px; background: #e3e9e5; overflow: hidden; }
+.attr-bar-track span { display: block; height: 100%; background: var(--forest); border-radius: 999px; }
+.attr-sort { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 20px 0 6px; font-size: .9rem; }
+.attr-sort a { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); color: inherit; }
+.attr-sort a.is-active { background: var(--forest); color: #fff; border-color: var(--forest); }
+.attr-review { padding: 18px; margin-top: 12px; border: 1px solid var(--line); border-radius: 16px; background: white; }
+.attr-review header { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.attr-review header small { display: block; color: var(--muted); font-size: .82rem; }
+.attr-review p { margin: 8px 0; line-height: 1.6; }
+.attr-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--forest); color: var(--gold); display: grid; place-items: center; font-weight: 800; }
+.attr-review-date { color: var(--muted); }
+.attr-empty { color: var(--muted); }
+.attr-pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 18px; }
+.attr-pages a { color: var(--forest); font-weight: 700; }
+
+/* Side card */
+.attr-side { padding-top: 30px; }
+.attr-card { position: sticky; top: 150px; background: white; border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--shadow); }
+.attr-card-score strong { font-size: 1.8rem; color: var(--forest); }
+.attr-card p { margin: 8px 0; }
+.attr-card-price strong { color: var(--forest); }
+.attr-card-hours { font-size: .88rem; color: var(--muted); }
+
+/* Also popular */
+.attr-popular { border-bottom: 0; }
+.attr-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 16px; overflow-x: auto; margin-top: 16px; padding-bottom: 8px; scroll-snap-type: x mandatory; }
+.attr-place { display: flex; flex-direction: column; gap: 4px; color: inherit; scroll-snap-align: start; }
+.attr-place-img { display: block; aspect-ratio: 4 / 3; border-radius: 14px; background: #dfe6e1 center / cover; margin-bottom: 6px; }
+.attr-place:hover strong { text-decoration: underline; }
+.attr-place small { color: var(--muted); }
+
+/* Tablets and phones */
+@media (max-width: 1100px) { .attr-bar { top: 76px; } }
+@media (max-width: 900px) {
+  .attr-grid { grid-template-columns: minmax(0, 1fr); }
+  .attr-side { padding-top: 0; order: -1; }
+  .attr-card { position: static; }
+  .attr-area { grid-template-columns: 1fr; }
+  .attr-bar { top: 67px; }
+}
+@media (max-width: 650px) {
+  .attr-photos { height: 260px; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .attr-photo:not(.attr-photo-main) { display: none; }
+  .attr-photo-main { grid-row: auto; }
+  .attr-summary { grid-template-columns: 1fr; }
+  .attr-tabs { gap: 18px; }
+  .attr-head h1 { font-size: 1.6rem; }
+}
+@media (prefers-reduced-motion: reduce) { .attr-photo, .attr-know summary::after { transition: none; } }
+
+/* Dark mode: the brand green is too dark on a dark page, so headings and controls use the light green
+   the rest of the site uses for links in dark mode. */
+html[data-theme="dark"] .attr-head h1, html[data-theme="dark"] .attr-section h2,
+html[data-theme="dark"] .attr-section h3, html[data-theme="dark"] .attr-back,
+html[data-theme="dark"] .attr-score strong, html[data-theme="dark"] .attr-card-score strong,
+html[data-theme="dark"] .attr-card-price strong, html[data-theme="dark"] .attr-bar-score,
+html[data-theme="dark"] .attr-contact a, html[data-theme="dark"] .attr-pages a,
+html[data-theme="dark"] .attr-more, html[data-theme="dark"] .attr-photo-empty { color: #8fd6b5; }
+html[data-theme="dark"] .attr-btn, html[data-theme="dark"] .attr-ask-chips button { color: #8fd6b5; border-color: #8fd6b5; }
+html[data-theme="dark"] .attr-btn:hover, html[data-theme="dark"] .attr-ask-chips button:hover { background: #8fd6b5; color: #0e1714; }
+html[data-theme="dark"] .attr-ask-form { border-color: #8fd6b5; }
+html[data-theme="dark"] .attr-tabs a.is-active, html[data-theme="dark"] .attr-tabs a:hover { color: #8fd6b5; border-bottom-color: #8fd6b5; }
+html[data-theme="dark"] .attr-bar-track { background: #2a3d35; }
+html[data-theme="dark"] .attr-bar-track span { background: #8fd6b5; }
+html[data-theme="dark"] .attr-photo, html[data-theme="dark"] .attr-nearby-img,
+html[data-theme="dark"] .attr-place-img { background-color: #1d2c26; }
+html[data-theme="dark"] .attr-photo-count { background: rgba(14, 23, 20, .92); color: #e6efe9; }
+html[data-theme="dark"] .attr-sort a.is-active { background: #8fd6b5; color: #0e1714; border-color: #8fd6b5; }
+html[data-theme="dark"] .star { color: #3a4f46; }
+html[data-theme="dark"] .star.is-full { color: var(--gold); }

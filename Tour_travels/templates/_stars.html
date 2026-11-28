@@ -1,0 +1,1 @@
+{% comment %}Five stars for a rating from 1 to 5 (whole or decimal). Usage: {% include '_stars.html' with value=4.6 %}{% endcomment %}{% for i in "12345" %}{% if forloop.counter <= value %}<span class="star is-full">★</span>{% elif forloop.counter|add:"-1" < value %}<span class="star is-half">★</span>{% else %}<span class="star">★</span>{% endif %}{% endfor %}

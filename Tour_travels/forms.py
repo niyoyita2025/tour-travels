@@ -371,11 +371,13 @@ class DestinationForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Destination
         fields = ['name', 'slug', 'location', 'country', 'summary', 'description', 'attractions', 'activities',
-                  'best_time', 'recommended_duration', 'travel_info', 'accommodation_info', 'visitor_info',
+                  'best_time', 'recommended_duration', 'opening_hours', 'travel_info', 'accommodation_info',
+                  'visitor_info', 'website', 'phone', 'email',
                   'map_link', 'image', 'image_url', 'is_featured', 'is_active']
         labels = {'is_active': 'Published (shown on the website)'}
         widgets = {name: forms.Textarea(attrs={'rows': 4}) for name in
-                   ('attractions', 'activities', 'travel_info', 'accommodation_info', 'visitor_info')}
+                   ('attractions', 'activities', 'opening_hours', 'travel_info', 'accommodation_info',
+                    'visitor_info')}
 
 
 class DestinationPhotoForm(StyledFormMixin, forms.ModelForm):

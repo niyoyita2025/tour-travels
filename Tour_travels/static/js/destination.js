@@ -1,0 +1,88 @@
+// Destination page behaviour. The page works without it; this adds the sticky-bar title, the active
+// section tab, "Read more", the Save button (kept in this browser only) and the questions box.
+(function () {
+  'use strict';
+
+  // Sticky section bar: show the title once the bar is stuck, and mark the section in view.
+  var bar = document.getElementById('attrBar');
+  if (bar) {
+    var tabs = Array.prototype.slice.call(bar.querySelectorAll('.attr-tabs a'));
+    var sections = tabs.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+    var onScroll = function () {
+      bar.classList.toggle('is-stuck', bar.getBoundingClientRect().top <= 80);
+      var current = 0;
+      sections.forEach(function (section, i) {
+        if (section && section.getBoundingClientRect().top < 170) current = i;
+      });
+      tabs.forEach(function (a, i) { a.classList.toggle('is-active', i === current); });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+
+  // Long descriptions: show five lines, then "Read more".
+  var text = document.querySelector('[data-clamp]');
+  var more = document.querySelector('[data-more]');
+  if (text && more) {
+    text.classList.add('is-clamped');
+    if (text.scrollHeight > text.clientHeight + 4) {
+      more.hidden = false;
+      more.addEventListener('click', function () {
+        var open = text.classList.toggle('is-clamped');
+        more.textContent = open ? 'Read more' : 'Read less';
+      });
+    } else {
+      text.classList.remove('is-clamped');
+    }
+  }
+
+  // Save: remembered in this browser only.
+  var save = document.querySelector('[data-save]');
+  if (save) {
+    var key = 'er-saved-destinations';
+    var read = function () {
+      try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { return []; }
+    };
+    var slug = save.getAttribute('data-save');
+    var paint = function (saved) {
+      save.setAttribute('aria-pressed', saved ? 'true' : 'false');
+      save.querySelector('[data-save-label]').textContent = saved ? 'Saved' : 'Save';
+      save.querySelector('[aria-hidden]').textContent = saved ? '♥' : '♡';
+    };
+    paint(read().indexOf(slug) !== -1);
+    save.addEventListener('click', function () {
+      var list = read();
+      var at = list.indexOf(slug);
+      if (at === -1) { list.push(slug); } else { list.splice(at, 1); }
+      try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) { /* storage blocked */ }
+      paint(at === -1);
+    });
+  }
+
+  // Questions box: hands the question to the site's travel assistant, when it is switched on.
+  var ask = document.querySelector('[data-ask]');
+  var assistant = document.getElementById('assistant');
+  if (ask && assistant) {
+    ask.hidden = false;
+    var send = function (question) {
+      var panel = document.getElementById('assistantPanel');
+      var toggle = document.getElementById('assistantToggle');
+      var input = document.getElementById('assistantInput');
+      var form = document.getElementById('assistantForm');
+      if (!input || !form || !question) return;
+      if (panel && panel.hidden && toggle) toggle.click();
+      input.value = question;
+      if (form.requestSubmit) { form.requestSubmit(); } else { form.dispatchEvent(new Event('submit', { cancelable: true })); }
+    };
+    ask.querySelectorAll('[data-question]').forEach(function (button) {
+      button.addEventListener('click', function () { send(button.getAttribute('data-question')); });
+    });
+    var askForm = ask.querySelector('[data-ask-form]');
+    askForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var field = askForm.querySelector('input');
+      send(field.value.trim());
+      field.value = '';
+    });
+  }
+})();
