@@ -87,13 +87,20 @@ class ToursSectionTests(DataMixin, TestCase):
         cache.clear()
         self.slot(capacity=10, days=7)
 
-    def test_tours_page_shows_categories_images_prices_and_book_now(self):
+    def test_tours_page_cards_show_photo_category_title_and_summary_only(self):
         response = self.client.get(reverse('packages'))
-        self.assertContains(response, 'Book Now')
         self.assertContains(response, self.category.name)
         self.assertContains(response, 'tour-card-img')
-        self.assertContains(response, 'USD 35.00')
+        self.assertContains(response, self.package.summary)
+        self.assertContains(response, self.package.get_absolute_url())
         self.assertContains(response, 'Tours and open dates')
+        # Duration, group size, next date, price and booking are on the tour page, not the card.
+        for text in ['USD 35.00', 'Up to 4 guests', 'seats left', 'tour-card-foot']:
+            with self.subTest(text=text):
+                self.assertNotContains(response, text)
+        tour_page = self.client.get(self.package.get_absolute_url())
+        self.assertContains(tour_page, 'USD 35.00')
+        self.assertContains(tour_page, 'Book Now')
 
     def test_tours_page_has_no_destination_section(self):
         response = self.client.get(reverse('packages'))
