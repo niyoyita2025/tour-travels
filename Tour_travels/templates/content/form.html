@@ -6,6 +6,11 @@
   <div>
     <span class="kicker"><a href="{% url 'content_list' section %}">← {{ cfg.title }}</a></span>
     <h1>{% if obj %}Edit {{ cfg.singular }}{% else %}New {{ cfg.singular }}{% endif %}</h1>
+    {% if obj and publishable %}<p style="margin:6px 0 0">Status: <span class="cm-status is-{{ obj.publish_status }}">{{ obj.publish_status_label }}</span></p>{% endif %}
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    {% if gallery %}<a class="btn btn-light" href="{% url 'content_gallery_upload' section %}">Upload several photos</a>{% endif %}
+    {% if public_url %}<a class="btn btn-light" href="{{ public_url }}" target="_blank" rel="noopener">{% if not publishable or obj.is_live %}View on site{% else %}Preview{% endif %} ↗</a>{% endif %}
   </div>
 </div>
 <div class="form-card" style="max-width:860px">
@@ -13,10 +18,29 @@
   <form method="post" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
     <div class="form-grid">{% include '_form_fields.html' %}</div>
-    <div class="form-foot">
-      <button class="btn btn-dark" type="submit">Save</button>
-      {% if obj %}<small>Changes go live when you save.</small>{% endif %}
+    <div class="form-foot cm-buttons">
+      {% if publishable %}
+        {% if not obj %}
+          <button class="btn btn-light" type="submit" name="action" value="draft">Save as draft</button>
+          <button class="btn btn-light" type="submit" name="action" value="preview">Save draft and preview</button>
+          <button class="btn btn-dark" type="submit" name="action" value="publish">Save and publish</button>
+        {% elif obj.is_live %}
+          <button class="btn btn-dark" type="submit" name="action" value="save">Save (stays published)</button>
+          <button class="btn btn-light" type="submit" name="action" value="unpublish">Save and unpublish</button>
+        {% else %}
+          <button class="btn btn-light" type="submit" name="action" value="save">Save (stays hidden)</button>
+          <button class="btn btn-light" type="submit" name="action" value="preview">Save and preview</button>
+          <button class="btn btn-dark" type="submit" name="action" value="publish">Save and publish</button>
+        {% endif %}
+        <small>Drafts and unpublished items are saved but hidden from visitors.</small>
+      {% else %}
+        <button class="btn btn-dark" type="submit">Save</button>
+        {% if obj %}<small>Changes go live when you save.</small>{% endif %}
+      {% endif %}
     </div>
   </form>
+  {% if obj %}
+    <p style="margin-top:18px"><a class="linkish" style="color:#b23b3b" href="{% url 'content_delete' section obj.pk %}">Delete this {{ cfg.singular }}…</a></p>
+  {% endif %}
 </div>
 {% endblock %}

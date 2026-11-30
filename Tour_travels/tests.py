@@ -505,6 +505,11 @@ class ContentManagementTests(DataMixin, TestCase):
         })
         self.package.refresh_from_db()
         self.assertFalse(self.package.is_active)
+        # The administrator sees a preview with a banner; customers and visitors get "not found".
+        self.assertContains(self.client.get(self.package.get_absolute_url()), 'Preview: this page is')
+        self.client.logout()
+        self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 404)
+        self.client.force_login(self.user)
         self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 404)
 
     def test_invalid_tour_is_not_saved(self):
@@ -530,8 +535,12 @@ class ContentManagementTests(DataMixin, TestCase):
         self.client.post(reverse('content_delete', args=['faqs', faq.pk]))
         self.assertFalse(FAQ.objects.filter(pk=faq.pk).exists())
 
-    def test_get_delete_is_not_allowed(self):
-        self.assertEqual(self.client.get(reverse('content_delete', args=['faqs', 1])).status_code, 405)
+    def test_get_delete_asks_for_confirmation_and_deletes_nothing(self):
+        faq = FAQ.objects.create(question='Keep me?', answer='Yes.')
+        response = self.client.get(reverse('content_delete', args=['faqs', faq.pk]))
+        self.assertContains(response, 'Yes, delete permanently')
+        self.assertContains(response, 'Unpublish instead')
+        self.assertTrue(FAQ.objects.filter(pk=faq.pk).exists())
 
     def test_site_text_changes_show_on_home_about_and_contact(self):
         site = SiteSettings.load()

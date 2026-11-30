@@ -52,6 +52,58 @@ def unique_slug(instance, value):
     return slug
 
 
+class Publishable(models.Model):
+    """Content with a publishing workflow: Draft, Published or Unpublished.
+
+    The model's own boolean (PUBLISH_FIELD, usually `is_active`) still decides what visitors see, so every
+    public page keeps working unchanged. `published_at` records the first time the item went live:
+      * Published   - the flag is on.
+      * Unpublished - the flag is off, but the item was published before.
+      * Draft       - the flag is off and the item has never been published.
+    """
+    PUBLISH_FIELD = 'is_active'
+    DRAFT, PUBLISHED, UNPUBLISHED = 'draft', 'published', 'unpublished'
+    STATUS_LABELS = {DRAFT: 'Draft', PUBLISHED: 'Published', UNPUBLISHED: 'Unpublished'}
+
+    published_at = models.DateTimeField('first published', null=True, blank=True, editable=False)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def is_live(self):
+        return bool(getattr(self, self.PUBLISH_FIELD))
+
+    @property
+    def publish_status(self):
+        if self.is_live:
+            return self.PUBLISHED
+        return self.UNPUBLISHED if self.published_at else self.DRAFT
+
+    @property
+    def publish_status_label(self):
+        return self.STATUS_LABELS[self.publish_status]
+
+    def save(self, *args, **kwargs):
+        if self.is_live and not self.published_at:
+            self.published_at = timezone.now()
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = set(kwargs['update_fields']) | {'published_at'}
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def status_filter(cls, status):
+        """Query filter for one status, for the admin lists."""
+        flag = cls.PUBLISH_FIELD
+        if status == cls.PUBLISHED:
+            return Q(**{flag: True})
+        if status == cls.UNPUBLISHED:
+            return Q(**{flag: False, 'published_at__isnull': False})
+        if status == cls.DRAFT:
+            return Q(**{flag: False, 'published_at__isnull': True})
+        return Q()
+
+
 class Category(models.Model):
     name = models.CharField(max_length=80, unique=True)
     slug = models.SlugField(max_length=100, unique=True, blank=True)
@@ -70,7 +122,7 @@ class Category(models.Model):
         return self.name
 
 
-class Destination(models.Model):
+class Destination(Publishable):
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=140, unique=True, blank=True)
     location = models.CharField(max_length=120, default='Kigali, Rwanda')
@@ -157,7 +209,7 @@ def _lines(text):
     return [line.strip() for line in (text or '').splitlines() if line.strip()]
 
 
-class DestinationPhoto(models.Model):
+class DestinationPhoto(Publishable):
     """Extra photographs for a destination's gallery. The main photo stays on the destination itself."""
     destination = models.ForeignKey(Destination, on_delete=models.CASCADE, related_name='photos')
     image = models.ImageField(upload_to='destinations/gallery/', validators=IMAGE_VALIDATORS)
@@ -173,7 +225,7 @@ class DestinationPhoto(models.Model):
         return f'{self.destination}: {self.caption or "photo"}'
 
 
-class TourPackage(models.Model):
+class TourPackage(Publishable):
     title = models.CharField(max_length=150)
     slug = models.SlugField(max_length=170, unique=True, blank=True)
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='packages')
@@ -251,7 +303,7 @@ class TourPackage(models.Model):
         return self.reviews.filter(is_published=True).count()
 
 
-class TourPhoto(models.Model):
+class TourPhoto(Publishable):
     """Extra photographs for a tour's gallery. The main photo stays on the tour itself."""
     package = models.ForeignKey(TourPackage, on_delete=models.CASCADE, related_name='photos', verbose_name='tour')
     image = models.ImageField(upload_to='packages/gallery/', validators=IMAGE_VALIDATORS)
@@ -539,7 +591,8 @@ class Payment(models.Model):
         return f'{self.booking.reference}: USD {self.amount} ({self.get_method_display()})'
 
 
-class Review(models.Model):
+class Review(Publishable):
+    PUBLISH_FIELD = 'is_published'
     package = models.ForeignKey(TourPackage, on_delete=models.CASCADE, related_name='reviews')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reviews')
     rating = models.PositiveSmallIntegerField(
@@ -575,7 +628,7 @@ class Inquiry(models.Model):
         return f'Inquiry from {self.name} ({self.created_at:%Y-%m-%d})'
 
 
-class FAQ(models.Model):
+class FAQ(Publishable):
     question = models.CharField(max_length=255)
     answer = models.TextField()
     order = models.PositiveSmallIntegerField(default=0)
@@ -708,7 +761,7 @@ class SiteSettings(models.Model):
         return (self.site_name.strip()[:1] or 'R').upper()
 
 
-class Testimonial(models.Model):
+class Testimonial(Publishable):
     """A short quote from a past guest, shown on the home page. Separate from tour reviews."""
     name = models.CharField(max_length=120)
     origin = models.CharField('from', max_length=120, blank=True, help_text='For example "Toronto, Canada".')
@@ -746,7 +799,7 @@ class EmailLog(models.Model):
         return f'{self.kind} to {self.recipient}: {self.status}'
 
 
-class CultureItem(models.Model):
+class CultureItem(Publishable):
     icon = models.CharField(max_length=10, default='🌿', help_text='An emoji shown on the card.')
     title = models.CharField(max_length=80)
     text = models.TextField(max_length=300)
@@ -760,7 +813,7 @@ class CultureItem(models.Model):
         return self.title
 
 
-class CoHost(models.Model):
+class CoHost(Publishable):
     """A partner or co-host shown in the footer with their logo and name."""
 
     name = models.CharField(max_length=120)
@@ -858,7 +911,7 @@ class DetailsPage(models.Model):
         return obj
 
 
-class DetailPhoto(models.Model):
+class DetailPhoto(Publishable):
     image = models.ImageField(upload_to='details/', validators=IMAGE_VALIDATORS)
     caption = models.CharField(max_length=200, blank=True)
     order = models.PositiveSmallIntegerField(default=0)
@@ -871,7 +924,7 @@ class DetailPhoto(models.Model):
         return self.caption or f'Photo {self.pk}'
 
 
-class DetailBook(models.Model):
+class DetailBook(Publishable):
     title = models.CharField(max_length=160)
     author = models.CharField(max_length=120, blank=True)
     description = models.TextField(blank=True)
@@ -886,7 +939,7 @@ class DetailBook(models.Model):
         return self.title
 
 
-class DetailLink(models.Model):
+class DetailLink(Publishable):
     title = models.CharField(max_length=160)
     url = models.URLField('web address')
     description = models.CharField(max_length=300, blank=True)
@@ -900,7 +953,7 @@ class DetailLink(models.Model):
         return self.title
 
 
-class DetailSection(models.Model):
+class DetailSection(Publishable):
     """Any other information for the Details page: a heading and its text."""
 
     heading = models.CharField(max_length=160)
@@ -915,7 +968,7 @@ class DetailSection(models.Model):
         return self.heading
 
 
-class AboutSection(models.Model):
+class AboutSection(Publishable):
     """A block of content on the About page, with an optional photo."""
 
     heading = models.CharField(max_length=160)
@@ -935,7 +988,7 @@ class AboutSection(models.Model):
         return self.image.url if self.image else ''
 
 
-class ContactDetail(models.Model):
+class ContactDetail(Publishable):
     """Any extra contact information shown on the Contact page (phone lines, emails, hours, and so on)."""
 
     class Kind(models.TextChoices):
@@ -959,7 +1012,7 @@ class ContactDetail(models.Model):
         return f'{self.get_kind_display()}: {self.value}'
 
 
-class SocialLink(models.Model):
+class SocialLink(Publishable):
     """A social media account. Its icon appears in the footer, opening the account in a new tab."""
 
     class Platform(models.TextChoices):

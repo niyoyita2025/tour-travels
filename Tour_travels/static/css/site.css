@@ -479,3 +479,8 @@ html[data-theme="dark"] .testimonial { background: #15211d; }
 .brand-file img { max-width: 140px; object-fit: contain; }
 .brand-file form { margin-left: auto; }
 .brand-file-dark img { background: #123d32; border-radius: 6px; padding: 4px; }
+
+/* Administrator preview of an unpublished page */
+.preview-banner { background: #fff3d6; color: #6b4600; border-bottom: 1px solid #f0d08a; padding: 10px 0; font-weight: 700; }
+.preview-banner .container { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.preview-banner a { color: inherit; text-decoration: underline; }

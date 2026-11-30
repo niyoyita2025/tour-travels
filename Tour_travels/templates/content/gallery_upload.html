@@ -1,0 +1,17 @@
+{% extends 'layouts/admin.html' %}
+{% block title %}Upload photos{% endblock %}
+
+{% block dash %}
+<div class="dash-head">
+  <div>
+    <span class="kicker"><a href="{% url 'content_list' section %}">← {{ cfg.title }}</a></span>
+    <h1>Upload several photos</h1>
+    <p style="color:var(--muted);margin:6px 0 0">Choose the {{ cfg.singular|cut:" photo" }}, then select all the photos at once (hold Ctrl or Shift, or tap several on a phone).</p>
+  </div>
+</div>
+<form class="form-card" style="max-width:720px" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  <div class="form-grid">{% include '_form_fields.html' %}</div>
+  <div class="form-foot"><button class="btn btn-dark" type="submit">Upload photos</button></div>
+</form>
+{% endblock %}

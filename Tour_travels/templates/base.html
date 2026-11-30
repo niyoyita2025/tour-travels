@@ -79,6 +79,12 @@
   {% endblock %}
 
   <main>
+    {% if request.preview_item %}
+      <div class="preview-banner" role="status"><div class="container">
+        <span>Preview: this page is {{ request.preview_item.publish_status_label|lower }}. Visitors cannot see it.</span>
+        <span><a href="{% url 'admin_dashboard' %}">Back to the dashboard</a></span>
+      </div></div>
+    {% endif %}
     {% if messages %}
       <div class="container messages" role="status">
         {% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}

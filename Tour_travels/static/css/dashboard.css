@@ -112,3 +112,22 @@ body.has-dashboard { background: #f4f1ea; }
   .dash-main .filter-bar { grid-template-columns: 1fr !important; }
   .dash-main .layout-2 { grid-template-columns: 1fr; }
 }
+
+/* ---------- Content manager: search, status filter, status badges, action buttons ---------- */
+.cm-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 16px; }
+.cm-filter .input { flex: 1 1 220px; max-width: 360px; }
+.cm-filter select.input { flex: 0 1 200px; }
+.cm-status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 800; white-space: nowrap; }
+.cm-status.is-published { background: #e3f4ea; color: #1f6b45; }
+.cm-status.is-draft { background: #fff3d6; color: #8a5a00; }
+.cm-status.is-unpublished { background: #ececec; color: #555; }
+html[data-theme="dark"] .cm-status.is-published { background: #1d3a2d; color: #8fd6b5; }
+html[data-theme="dark"] .cm-status.is-draft { background: #3a3018; color: #f1c96b; }
+html[data-theme="dark"] .cm-status.is-unpublished { background: #2a2f2d; color: #b9c2be; }
+.cm-actions { white-space: nowrap; }
+.cm-actions > * { margin: 2px 0; }
+.cm-buttons { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.preview-banner { background: #fff3d6; color: #6b4600; border-bottom: 1px solid #f0d08a; padding: 10px 0; font-weight: 700; }
+.preview-banner .container { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.preview-banner a { color: inherit; text-decoration: underline; }
+@media (max-width: 700px) { .cm-actions { white-space: normal; } }

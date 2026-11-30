@@ -119,4 +119,7 @@ urlpatterns = [
     path('manage/content/<str:section>/new/', content_views.content_form, name='content_new'),
     path('manage/content/<str:section>/<int:pk>/edit/', content_views.content_form, name='content_edit'),
     path('manage/content/<str:section>/<int:pk>/delete/', content_views.content_delete, name='content_delete'),
+    path('manage/content/<str:section>/<int:pk>/publish/', content_views.content_publish, name='content_publish'),
+    path('manage/content/<str:section>/upload/', content_views.content_gallery_upload,
+         name='content_gallery_upload'),
 ]

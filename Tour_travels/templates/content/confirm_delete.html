@@ -1,0 +1,30 @@
+{% extends 'layouts/admin.html' %}
+{% block title %}Delete {{ cfg.singular }}{% endblock %}
+
+{% block dash %}
+<div class="dash-head">
+  <div>
+    <span class="kicker"><a href="{% url 'content_list' section %}">← {{ cfg.title }}</a></span>
+    <h1>Delete this {{ cfg.singular }}?</h1>
+  </div>
+</div>
+<div class="form-card" style="max-width:640px">
+  <p><strong>{{ obj }}</strong> will be removed permanently. This cannot be undone.</p>
+  {% if publishable and obj.is_live %}
+    <p class="notice">To hide it from visitors but keep it, unpublish it instead.</p>
+  {% endif %}
+  <div class="form-foot cm-buttons">
+    <form method="post" class="inline-form">
+      {% csrf_token %}
+      <button class="btn btn-danger" type="submit">Yes, delete permanently</button>
+    </form>
+    {% if publishable and obj.is_live %}
+      <form method="post" action="{% url 'content_publish' section obj.pk %}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="publish" value="0">
+        <button class="btn btn-dark" type="submit">Unpublish instead</button>
+      </form>
+    {% endif %}
+    <a class="btn btn-light" href="{% url 'content_list' section %}">Cancel</a>
+  </div>
+</div>
+{% endblock %}

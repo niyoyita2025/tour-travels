@@ -102,12 +102,26 @@ RATING_LABELS = [(5, 'Excellent'), (4, 'Good'), (3, 'Average'), (2, 'Poor'), (1,
 REVIEW_SORTS = {'recent': '-created_at', 'highest': '-rating', 'lowest': 'rating'}
 
 
+def _published_or_preview(request, model, queryset=None, **lookup):
+    """The published item, or, for an administrator only, an unpublished one shown as a preview.
+
+    Visitors get "not found" for drafts and unpublished items. A preview sets request.preview_item so the
+    page shows a banner saying it is not public.
+    """
+    obj = get_object_or_404(queryset if queryset is not None else model, **lookup)
+    if not obj.is_live:
+        if not is_admin_user(request.user):
+            raise Http404
+        request.preview_item = obj
+    return obj
+
+
 def destination_detail(request, slug):
     """An attraction page: title and rating, photos, About, The area, Reviews, and similar places.
 
     Reviews are the published guest reviews of the tours that visit this destination.
     """
-    destination = get_object_or_404(Destination, slug=slug, is_active=True)
+    destination = _published_or_preview(request, Destination, slug=slug)
     tours = _with_next_dates(destination.packages.filter(is_active=True).order_by('price', 'title'))
     photos = list(destination.photos.filter(is_active=True))
 
@@ -193,8 +207,9 @@ def package_list(request):
 
 
 def package_detail(request, slug):
-    package = get_object_or_404(TourPackage.objects.select_related('category').prefetch_related('destinations'),
-                                slug=slug, is_active=True)
+    package = _published_or_preview(
+        request, TourPackage, TourPackage.objects.select_related('category').prefetch_related('destinations'),
+        slug=slug)
     reviews = package.reviews.filter(is_published=True).select_related('user')[:20]
     can_review = False
     review_form = None

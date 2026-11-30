@@ -9,30 +9,60 @@
     <p style="color:var(--muted);margin:6px 0 0">{{ cfg.help }}</p>
   </div>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
+    {% if gallery %}<a class="btn btn-light" href="{% url 'content_gallery_upload' section %}">Upload several photos</a>{% endif %}
     {% if cfg.can_add %}<a class="btn btn-dark" href="{% url 'content_new' section %}">Add {{ cfg.singular }}</a>{% endif %}
   </div>
 </div>
 
+{# Search and status filter #}
+<form class="cm-filter" method="get">
+  <label class="visually-hidden" for="cmSearch">Search {{ cfg.title|lower }}</label>
+  <input id="cmSearch" class="input" type="search" name="q" value="{{ query }}" placeholder="Search {{ cfg.title|lower }}">
+  {% if publishable %}
+    <label class="visually-hidden" for="cmStatus">Status</label>
+    <select id="cmStatus" class="input" name="status">
+      <option value="">All ({{ total }})</option>
+      <option value="published"{% if status == 'published' %} selected{% endif %}>Published ({{ counts.published }})</option>
+      <option value="draft"{% if status == 'draft' %} selected{% endif %}>Draft ({{ counts.draft }})</option>
+      <option value="unpublished"{% if status == 'unpublished' %} selected{% endif %}>Unpublished ({{ counts.unpublished }})</option>
+    </select>
+  {% endif %}
+  <button class="btn btn-dark btn-sm" type="submit">Filter</button>
+  {% if query or status %}<a class="linkish" href="{% url 'content_list' section %}">Clear</a>{% endif %}
+</form>
+
 {% if rows %}
   <div class="panel table-wrap">
-    <table>
-      <thead><tr>{% for label in columns %}<th>{{ label }}</th>{% endfor %}<th>Actions</th></tr></thead>
+    <table class="cm-table">
+      <thead><tr>{% for label in columns %}<th>{{ label }}</th>{% endfor %}{% if publishable %}<th>Status</th>{% endif %}<th>Actions</th></tr></thead>
       <tbody>
-        {% for obj, values in rows %}
+        {% for row in rows %}
           <tr>
-            {% for value in values %}<td>{{ value }}</td>{% endfor %}
-            <td style="white-space:nowrap">
-              <a class="btn btn-light btn-sm" href="{% url 'content_edit' section obj.pk %}">Edit</a>
-              <form class="inline-form" method="post" action="{% url 'content_delete' section obj.pk %}"
-                    onsubmit="return confirm('Delete this item? This cannot be undone.');">
-                {% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button>
-              </form>
+            {% for value in row.values %}<td>{{ value }}</td>{% endfor %}
+            {% if publishable %}<td><span class="cm-status is-{{ row.obj.publish_status }}">{{ row.obj.publish_status_label }}</span></td>{% endif %}
+            <td class="cm-actions">
+              <a class="btn btn-light btn-sm" href="{% url 'content_edit' section row.obj.pk %}">Edit</a>
+              {% if row.public_url %}<a class="btn btn-light btn-sm" href="{{ row.public_url }}" target="_blank" rel="noopener">{% if publishable and not row.obj.is_live %}Preview{% else %}View{% endif %} ↗</a>{% endif %}
+              {% if publishable %}
+                <form class="inline-form" method="post" action="{% url 'content_publish' section row.obj.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  {% if row.obj.is_live %}
+                    <input type="hidden" name="publish" value="0"><button class="btn btn-light btn-sm" type="submit">Unpublish</button>
+                  {% else %}
+                    <input type="hidden" name="publish" value="1"><button class="btn btn-dark btn-sm" type="submit">Publish</button>
+                  {% endif %}
+                </form>
+              {% endif %}
+              <a class="btn btn-danger btn-sm" href="{% url 'content_delete' section row.obj.pk %}">Delete</a>
             </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+{% elif query or status %}
+  <div class="empty">Nothing matches. <a class="linkish" href="{% url 'content_list' section %}">Show everything</a>.</div>
 {% else %}
   <div class="empty">Nothing here yet.{% if cfg.can_add %} <a class="linkish" href="{% url 'content_new' section %}">Add the first one</a>.{% endif %}</div>
 {% endif %}
