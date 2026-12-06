@@ -130,6 +130,16 @@ else:
         }
     }
 
+# Moving to another database (for example Neon): set NEW_DATABASE_URL to the new database's connection string.
+# On the next deploy build.sh runs `manage.py copy_database_to`, which creates the tables there and copies every
+# row from the current database, only if the new one is still empty. Then point DATABASE_URL at the new database
+# and remove NEW_DATABASE_URL.
+NEW_DATABASE_URL = os.environ.get('NEW_DATABASE_URL', '').strip()
+if NEW_DATABASE_URL:
+    DATABASES['migration_target'] = dj_database_url.parse(NEW_DATABASE_URL)
+    # Only active inside copy_database_to: sends old migrations' data steps to the new database.
+    DATABASE_ROUTERS = ['Tour_travels.db_routing.CopyRouter']
+
 
 # Argon2 is preferred. Passwords stored with the older PBKDF2 hasher still sign in, and Django moves them
 # to Argon2 the next time their owner signs in.

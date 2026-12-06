@@ -1132,6 +1132,7 @@ class EmailOTP(models.Model):
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
-def create_user_profile(sender, instance, created, **kwargs):
-    if created:
-        UserProfile.objects.create(user=instance)
+def create_user_profile(sender, instance, created, raw=False, using=None, **kwargs):
+    # raw: the user is being loaded from a copy (loaddata), which brings its own profile along.
+    if created and not raw:
+        UserProfile.objects.using(using).create(user=instance)
