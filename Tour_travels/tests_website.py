@@ -100,20 +100,17 @@ class BrandingTests(MediaMixin, DataMixin, TestCase):
         with self.assertRaisesMessage(ValidationError, '512 KB'):
             validate_favicon_size(mock.Mock(size=600 * 1024))
 
-    def test_uploaded_logo_is_served_when_debug_is_off(self):
-        from django.views.static import serve
+    def test_uploaded_logo_is_served_from_the_database(self):
+        from django.urls import resolve
+
+        from .media_views import serve_uploaded_file
         self.save_branding(logo=png())
         url = SiteSettings.load().logo.url
-        response = serve(self.client.get('/').wsgi_request, url[len('/media/'):], document_root=self.media_root)
+        response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        from django.urls import resolve
-        with self.settings(DEBUG=False, SERVE_MEDIA=True):
-            import importlib
-
-            import Travels.urls
-            importlib.reload(Travels.urls)
-            self.assertEqual(resolve(url, 'Travels.urls').func, serve)
-        importlib.reload(Travels.urls)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertTrue(response.content.startswith(b'\x89PNG'))
+        self.assertEqual(resolve(url).func, serve_uploaded_file)
 
     def test_a_logo_can_be_removed(self):
         self.save_branding(logo=png())

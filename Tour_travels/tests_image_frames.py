@@ -18,6 +18,11 @@ from .models import BackgroundImage
 from .tests import DataMixin
 
 
+def stored_bytes(field_file):
+    """The bytes of an uploaded file, read from the database storage."""
+    return field_file.storage.open(field_file.name).read()
+
+
 def picture(size, mode='RGB', fmt='PNG', colour=(18, 61, 50)):
     buffer = io.BytesIO()
     Image.new(mode, size, colour).save(buffer, format=fmt)
@@ -70,7 +75,7 @@ class BackgroundUploadTests(DataMixin, TestCase):
             'shot.png', picture((3000, 1000)), content_type='image/png'))
         row = BackgroundImage.objects.get(section='intro')
         self.assertTrue(row.image.name.endswith('.jpg'))
-        with Image.open(row.image.path) as stored:
+        with Image.open(io.BytesIO(stored_bytes(row.image))) as stored:
             self.assertEqual(stored.size, BACKGROUND_FRAMES['intro'])
 
     def test_the_control_panel_crops_the_upload_and_says_so(self):
@@ -78,7 +83,8 @@ class BackgroundUploadTests(DataMixin, TestCase):
         response = self.client.post(reverse('background_save', args=['final_cta']), {
             'image': SimpleUploadedFile('banner.png', picture((2400, 1200)), content_type='image/png')}, follow=True)
         self.assertContains(response, 'cropped to 1920 × 560 px')
-        with Image.open(BackgroundImage.objects.get(section='final_cta').image.path) as stored:
+        stored_file = BackgroundImage.objects.get(section='final_cta').image
+        with Image.open(io.BytesIO(stored_bytes(stored_file))) as stored:
             self.assertEqual(stored.size, (1920, 560))
 
     def test_the_control_panel_shows_the_best_size_for_each_section(self):

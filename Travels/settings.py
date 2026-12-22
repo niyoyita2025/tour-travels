@@ -185,14 +185,15 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STORAGES = {
-    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    # Uploads are kept in the database (Tour_travels/storage.py), because Render erases the disk on every deploy.
+    'default': {'BACKEND': 'Tour_travels.storage.DatabaseStorage'},
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
 }
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
-# Serve uploaded files from Django when DEBUG is off (Render has no separate file server).
-# Note: on Render's free plan the disk is reset on every deploy, so uploads must be re-added afterwards.
+# Serve uploaded files from the database at /media/ (Render has no separate file server).
+# MEDIA_ROOT is only read by the copy_media_to_database command, to move files saved to disk before this change.
 SERVE_MEDIA = env_bool('DJANGO_SERVE_MEDIA', True)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024

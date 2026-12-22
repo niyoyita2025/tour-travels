@@ -1,8 +1,8 @@
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path, re_path
-from django.views.static import serve
+
+from Tour_travels.media_views import serve_uploaded_file
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -14,14 +14,11 @@ urlpatterns = [
     path('', include('Tour_travels.urls')),
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-elif settings.SERVE_MEDIA:
-    # Uploaded images (logo, favicon, galleries, backgrounds, co-host logos) on a host without separate
-    # file storage, such as Render. Django serves them itself; fine for a small site's traffic.
+if settings.DEBUG or settings.SERVE_MEDIA:
+    # Uploaded images (logo, favicon, galleries, backgrounds, co-host logos) are kept in the database, so they
+    # survive redeploys; this serves them from there. See Tour_travels/storage.py.
     urlpatterns += [
-        re_path(r'^%s(?P<path>.*)$' % settings.MEDIA_URL.lstrip('/'), serve,
-                {'document_root': settings.MEDIA_ROOT}),
+        re_path(r'^%s(?P<path>.*)$' % settings.MEDIA_URL.lstrip('/'), serve_uploaded_file),
     ]
 
 handler404 = 'Tour_travels.views.page_not_found'

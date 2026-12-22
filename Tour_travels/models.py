@@ -614,6 +614,23 @@ class Review(Publishable):
         return f'{self.rating}★ {self.package.title} by {self.user}'
 
 
+class StoredFile(models.Model):
+    """An uploaded photo, logo or background, kept in the database itself.
+
+    The server's disk is erased on every deploy, so files saved to it disappear. Storing the bytes here keeps
+    them in the same PostgreSQL database as everything else. See storage.py and media_views.py.
+    """
+
+    name = models.CharField(max_length=255, unique=True, help_text='The path used in the site address, e.g. packages/tour.jpg.')
+    content_type = models.CharField(max_length=100, default='application/octet-stream')
+    size = models.PositiveIntegerField(default=0)
+    data = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
 class Inquiry(models.Model):
     name = models.CharField(max_length=150)
     email = models.EmailField()
