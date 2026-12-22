@@ -118,9 +118,9 @@ class ToursSectionTests(DataMixin, TestCase):
     def test_tour_page_has_its_own_booking_and_open_dates(self):
         slot = self.slot(capacity=10, days=8)
         response = self.client.get(self.package.get_absolute_url())
-        self.assertContains(response, 'Open dates and times')
-        self.assertContains(response, f'?date={slot.date.isoformat()}')
-        self.assertContains(response, 'Book Now')
+        self.assertContains(response, 'Choose your day and hour')
+        self.assertContains(response, f"{reverse('book_package', args=[self.package.slug])}?schedule={slot.pk}")
+        self.assertContains(response, 'Book this hour')
 
     def test_booking_does_not_need_the_destinations_page_first(self):
         slot = self.slot(capacity=5, days=9)

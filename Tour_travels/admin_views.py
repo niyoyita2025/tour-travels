@@ -35,20 +35,46 @@ def _paginate(request, queryset, per_page=20):
 
 @staff_required
 def admin_bookings(request):
-    bookings = Booking.objects.select_related('package', 'user', 'schedule')
+    """Every booking, filtered by status tab, by when (upcoming, today, past) and by a search."""
+    today = timezone.localdate()
+    bookings = Booking.objects.select_related('package', 'user', 'schedule', 'destination')
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
+    when = request.GET.get('when', '')
     if q:
         bookings = bookings.filter(Q(reference__icontains=q) | Q(full_name__icontains=q)
-                                   | Q(email__icontains=q) | Q(package__title__icontains=q))
+                                   | Q(email__icontains=q) | Q(phone__icontains=q) | Q(package__title__icontains=q))
+    if when == 'upcoming':
+        bookings = bookings.filter(travel_date__gte=today).order_by('travel_date', 'schedule__start_time')
+    elif when == 'today':
+        bookings = bookings.filter(travel_date=today).order_by('schedule__start_time')
+    elif when == 'past':
+        bookings = bookings.filter(travel_date__lt=today).order_by('-travel_date', '-schedule__start_time')
+    counts = dict(bookings.order_by().values_list('status').annotate(total=Count('pk')))
+    tabs = [{'value': '', 'label': 'All', 'count': sum(counts.values())}] + [
+        {'value': value, 'label': label, 'count': counts.get(value, 0)} for value, label in Booking.Status.choices]
     if status in Booking.Status.values:
         bookings = bookings.filter(status=status)
     return render(request, 'admin/bookings.html', {
         'page': _paginate(request, bookings),
         'q': q,
         'status': status,
+        'when': when,
+        'tabs': tabs,
+        'pending_count': counts.get(Booking.Status.PENDING, 0),
+        'today': today,
         'status_choices': Booking.Status.choices,
     })
+
+
+def whatsapp_digits(phone):
+    """A phone number as wa.me expects it: digits only, with the country code (Rwanda's 250 for a leading 0)."""
+    digits = ''.join(ch for ch in (phone or '') if ch.isdigit())
+    if digits.startswith('00'):
+        digits = digits[2:]
+    elif digits.startswith('0'):
+        digits = '250' + digits[1:]
+    return digits if len(digits) >= 9 else ''
 
 
 # ---------- payments ----------
@@ -223,13 +249,22 @@ def admin_create_admin(request):
 def admin_inquiries(request):
     inquiries = Inquiry.objects.select_related('package')
     state = request.GET.get('state', 'open')
+    counts = {
+        'open': Inquiry.objects.filter(is_resolved=False).count(),
+        'resolved': Inquiry.objects.filter(is_resolved=True).count(),
+    }
+    counts['all'] = counts['open'] + counts['resolved']
     if state == 'open':
         inquiries = inquiries.filter(is_resolved=False)
     elif state == 'resolved':
         inquiries = inquiries.filter(is_resolved=True)
+    page = _paginate(request, inquiries)
+    for inquiry in page:
+        inquiry.whatsapp = whatsapp_digits(inquiry.phone)
     return render(request, 'admin/inquiries.html', {
-        'page': _paginate(request, inquiries),
+        'page': page,
         'state': state,
+        'counts': counts,
     })
 
 
@@ -262,7 +297,7 @@ def admin_activity(request):
 @staff_required
 def admin_broadcast(request):
     if request.method != 'POST':
-        return redirect('notifications')  # the broadcast form lives on the notifications page
+        return redirect(f"{reverse('notifications')}?compose=1#compose")  # the form lives on the notifications page
     form = BroadcastForm(request.POST)
     if form.is_valid():
         from .models import Notification
@@ -287,7 +322,7 @@ def admin_booking_edit(request, pk):
     """Change a booking's slot, guests, duration or the client's details. Seats and time are re-checked."""
     booking = get_object_or_404(Booking.objects.select_related('package', 'schedule', 'user'), pk=pk)
     if request.method == 'POST':
-        form = AdminBookingForm(request.POST, package=booking.package)
+        form = AdminBookingForm(request.POST, package=booking.package, current=booking.schedule_id)
         if form.is_valid():
             data = form.cleaned_data
             try:
@@ -304,7 +339,7 @@ def admin_booking_edit(request, pk):
                 messages.success(request, f'Booking {booking.reference} updated. The client has been notified.')
                 return redirect('booking_detail', reference=booking.reference)
     else:
-        form = AdminBookingForm(package=booking.package, initial={
+        form = AdminBookingForm(package=booking.package, current=booking.schedule_id, initial={
             'schedule': booking.schedule_id, 'guests': booking.guests,
             'duration_hours': booking.duration_hours, 'full_name': booking.full_name,
             'email': booking.email, 'phone': booking.phone, 'country': booking.country,

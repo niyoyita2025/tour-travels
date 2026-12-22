@@ -9,11 +9,12 @@ Every destination has a bookable tour, created automatically.
 * Open dates are kept ahead of time: the calendar tops them up, and `open_destination_tours` does it for all.
 
 Settings that control the defaults: AUTO_TOUR_PRICE, AUTO_TOUR_MIN_GUESTS, AUTO_TOUR_MAX_GUESTS,
-AUTO_TOUR_CAPACITY, AUTO_TOUR_DAYS_AHEAD and AUTO_TOUR_START_TIMES (a morning and an evening session).
+AUTO_TOUR_DAYS_AHEAD. Start times come from the standard hourly timetable (scheduling.use_hourly_timetable):
+every hour from 08:00 to 17:00, each taken by the first group that books it.
 """
 
 import os
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -33,16 +34,9 @@ def _short(text, limit=200):
 
 
 def open_dates(tour, days=None):
-    """Open the next `days` dates at every morning and evening session. Dates already open are left as they are."""
-    days = days or settings.AUTO_TOUR_DAYS_AHEAD
-    start_times = [datetime.strptime(value, '%H:%M').time() for value in settings.AUTO_TOUR_START_TIMES]
-    today = timezone.localdate()
-    seats = max(settings.AUTO_TOUR_CAPACITY, settings.AUTO_TOUR_MIN_GUESTS)
-    TourSchedule.objects.bulk_create(
-        [TourSchedule(package=tour, date=today + timedelta(days=offset), start_time=start_time, capacity=seats)
-         for offset in range(days) for start_time in start_times],
-        ignore_conflicts=True,
-    )
+    """Open the tour's upcoming dates on the standard hourly timetable. Times already open are left as they are."""
+    if not scheduling.use_hourly_timetable(tour):
+        scheduling.generate_window(tour)
 
 
 def _copy_photo(destination, tour):

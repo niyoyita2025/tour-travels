@@ -4,7 +4,7 @@ destination (Control Panel or Django admin), keeps open dates ahead, is left alo
 edited, and goes with the destination only when nobody has booked it and it visits no other place.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from io import StringIO
 
@@ -16,6 +16,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from . import scheduling
 from .bookings import create_booking
 from .destination_tours import ensure_destination_tour
 from .models import Booking, Destination, TourPackage, TourSchedule
@@ -31,8 +32,15 @@ def auto_tours():
     return TourPackage.objects.filter(auto_for__isnull=False)
 
 
-SESSIONS_PER_DAY = len(settings.AUTO_TOUR_START_TIMES)  # a morning and an evening session
-MORNING = settings.AUTO_TOUR_START_TIMES[0]
+HOURS = [f'{hour:02d}:00' for hour in range(8, 18)]  # the hourly timetable: 08:00 to 17:00
+MORNING = '09:00'
+
+
+def hourly_slot_count(days=scheduling.HOURLY_DAYS_AHEAD):
+    """Start times a new tour opens: every hour on every day ahead, less the hours already passed today."""
+    now = timezone.localtime().time()
+    passed_today = sum(1 for clock in HOURS if datetime.strptime(clock, '%H:%M').time() <= now)
+    return len(HOURS) * days - passed_today
 
 
 class AutoTourCreationTests(DataMixin, TestCase):
@@ -55,10 +63,11 @@ class AutoTourCreationTests(DataMixin, TestCase):
         self.assertEqual(tour.max_guests, settings.AUTO_TOUR_MAX_GUESTS)
 
         dates = TourSchedule.objects.filter(package=tour).order_by('date')
-        self.assertEqual(dates.count(), SESSIONS_PER_DAY * settings.AUTO_TOUR_DAYS_AHEAD)
-        self.assertEqual(dates.first().date, timezone.localdate())
-        self.assertEqual({s.start_time.strftime('%H:%M') for s in dates}, {'09:00', '17:00'})  # morning and evening
-        self.assertTrue(all(s.capacity >= 2 for s in dates))  # every session seats at least 2 guests
+        self.assertEqual(dates.count(), hourly_slot_count())
+        self.assertEqual(dates.last().date, timezone.localdate() + timedelta(days=scheduling.HOURLY_DAYS_AHEAD - 1))
+        self.assertEqual({s.start_time.strftime('%H:%M') for s in dates}, set(HOURS))  # every hour, 08:00-17:00
+        self.assertTrue(all(s.group_only for s in dates))  # each hour goes to one group
+        self.assertTrue(all(s.capacity >= 2 for s in dates))
         self.assertEqual(tour.min_guests, 2)
         self.assertContains(response, 'bookable tour')
 
@@ -67,8 +76,8 @@ class AutoTourCreationTests(DataMixin, TestCase):
         tour = TourPackage.objects.get(auto_for__name='Lake Kivu')
         self.assertContains(self.client.get(reverse('packages')), 'Visit Lake Kivu')
         page = self.client.get(tour.get_absolute_url())
-        self.assertContains(page, 'Open dates and times')
-        self.assertContains(page, 'Book Now')
+        self.assertContains(page, 'Choose your day and hour')
+        self.assertContains(page, 'Book this hour')
         self.assertContains(page, 'Lake Kivu')
 
     def test_clients_can_book_the_new_tour_straight_away(self):
@@ -94,7 +103,7 @@ class AutoTourCreationTests(DataMixin, TestCase):
         tour = TourPackage.objects.get(auto_for=destination)
         self.assertEqual(tour.title, 'Visit Nyungwe Forest')
         self.assertEqual(TourSchedule.objects.filter(package=tour).count(),
-                         SESSIONS_PER_DAY * settings.AUTO_TOUR_DAYS_AHEAD)
+                         hourly_slot_count())
 
     def test_editing_a_destination_does_not_create_a_second_tour(self):
         self.add_place_in_control_panel()
@@ -188,21 +197,21 @@ class OpenDatesTests(DataMixin, TestCase):
     def test_dates_are_opened_for_the_configured_number_of_days(self):
         tour = ensure_destination_tour(self.destination)
         self.assertEqual(TourSchedule.objects.filter(package=tour).count(),
-                         SESSIONS_PER_DAY * settings.AUTO_TOUR_DAYS_AHEAD)
+                         hourly_slot_count())
 
     def test_a_tour_whose_dates_have_run_out_gets_new_dates_when_visited(self):
         tour = ensure_destination_tour(self.destination)
         TourSchedule.objects.filter(package=tour).delete()
         self.client.get(tour.get_absolute_url())
         self.assertEqual(TourSchedule.objects.filter(package=tour).count(),
-                         SESSIONS_PER_DAY * settings.AUTO_TOUR_DAYS_AHEAD)
+                         hourly_slot_count())
 
     def test_the_calendar_also_opens_dates_for_automatic_tours(self):
         tour = ensure_destination_tour(self.destination)
         TourSchedule.objects.filter(package=tour).delete()
         self.client.get(reverse('tour_calendar', args=[tour.slug]))
         self.assertEqual(TourSchedule.objects.filter(package=tour).count(),
-                         SESSIONS_PER_DAY * settings.AUTO_TOUR_DAYS_AHEAD)
+                         hourly_slot_count())
 
     def test_dates_are_not_duplicated_when_topped_up(self):
         tour = ensure_destination_tour(self.destination)
@@ -224,7 +233,7 @@ class OpenDestinationToursCommandTests(DataMixin, TestCase):
         self.assertEqual(auto_tours().count(), 2)  # Kimironko Market and Lake Kivu
         self.assertIn('2 tours created', out.getvalue())
         dates = TourSchedule.objects.filter(package__auto_for__isnull=False).count()
-        self.assertEqual(dates, 2 * SESSIONS_PER_DAY * settings.AUTO_TOUR_DAYS_AHEAD)
+        self.assertEqual(dates, 2 * hourly_slot_count())
 
         again = StringIO()
         call_command('open_destination_tours', stdout=again)

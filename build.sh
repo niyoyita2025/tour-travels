@@ -17,6 +17,9 @@ if ! python manage.py shell -c "import sys; from Tour_travels.models import Dest
   python manage.py seed_demo
 fi
 
+# Once: every tour gets hourly start times (08:00-17:00), each taken by the first group that books it.
+python manage.py use_hourly_start_times
+
 # Create the admin account from DJANGO_SUPERUSER_USERNAME / _EMAIL / _PASSWORD (skipped if it already exists).
 if [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
   python manage.py createsuperuser --no-input || echo "Admin account already exists, skipping."

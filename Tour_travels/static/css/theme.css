@@ -188,3 +188,21 @@ html[data-theme="dark"] .social-link { background: rgba(255, 255, 255, .06); }
   html[data-theme="dark"] .links.open { background: #0e1714; }
   .gt-wrap .goog-te-gadget-simple { padding: 5px 8px !important; }
 }
+html[data-theme="dark"] .hour-day { background: #14201b; border-color: #24332c; }
+html[data-theme="dark"] .hour-chip.is-free { background: #173d2c; color: #b8ecd0; border-color: #24523f; }
+html[data-theme="dark"] .hour-chip.is-taken { background: #222a27; color: #7d8782; }
+html[data-theme="dark"] .adm-booking, html[data-theme="dark"] .adm-message, html[data-theme="dark"] .adm-filter,
+html[data-theme="dark"] .adm-sticky-foot { background: #14201b; border-color: #24332c; }
+html[data-theme="dark"] .adm-booking.is-pending { background: #1d2214; }
+html[data-theme="dark"] .adm-when, html[data-theme="dark"] .adm-quote, html[data-theme="dark"] .adm-note,
+html[data-theme="dark"] .adm-preview, html[data-theme="dark"] .adm-notif-icon { background: #1b2924; color: inherit; }
+html[data-theme="dark"] .adm-tour, html[data-theme="dark"] .adm-notif p, html[data-theme="dark"] .adm-preview p { color: #c9d4ce; }
+html[data-theme="dark"] .adm-alert { background: #3a3012; color: #f5deaa; border-color: #6b5a25; }
+html[data-theme="dark"] .adm-title-row h3, html[data-theme="dark"] .adm-message h3, html[data-theme="dark"] .adm-day,
+html[data-theme="dark"] .adm-notif-top strong, html[data-theme="dark"] .adm-step legend,
+html[data-theme="dark"] .adm-tab.is-active, html[data-theme="dark"] .adm-tab:hover, html[data-theme="dark"] .adm-compose-open { color: #e8f3ec; }
+html[data-theme="dark"] .adm-tab.is-active { border-bottom-color: #8fd3b0; }
+html[data-theme="dark"] .adm-count { background: #24332c; color: #c9d4ce; }
+html[data-theme="dark"] .adm-tab.is-attention .adm-count, html[data-theme="dark"] .adm-new { background: #f2b53a; color: #3b2a05; }
+html[data-theme="dark"] .adm-hour, html[data-theme="dark"] .adm-step legend span, html[data-theme="dark"] .adm-avatar { background: #2f7d5a; }
+html[data-theme="dark"] .adm-hold { color: #f5deaa; }

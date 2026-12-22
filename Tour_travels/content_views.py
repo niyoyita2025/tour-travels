@@ -22,7 +22,7 @@ from PIL import Image
 
 from .models import Publishable
 
-from . import notifications
+from . import notifications, scheduling
 from .destination_tours import auto_tours_blocking, ensure_destination_tour, remove_auto_tours
 from .forms import (
     AboutSectionForm, CategoryForm, CoHostForm, ContactDetailForm, CultureItemForm, DestinationForm,
@@ -303,6 +303,9 @@ def content_form(request, section, pk=None):
                 # Every new destination gets its own bookable tour, with open dates, straight away.
                 tour = ensure_destination_tour(item)
                 extra = f' Its bookable tour "{tour.title}" is ready with open dates.'
+            if section == 'tours' and obj is None and scheduling.use_hourly_timetable(item):
+                # A new tour opens hourly start times straight away; each hour goes to the first group to book it.
+                extra = ' It is open for booking every hour from 08:00 to 17:00.'
             state = f' Status: {item.publish_status_label}.' if flag else ''
             messages.success(request, f'{verb} {cfg["singular"]}: {item}.{state}{extra}')
             if action == 'preview':

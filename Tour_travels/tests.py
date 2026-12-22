@@ -898,7 +898,7 @@ class RoleAuthenticationTests(DataMixin, TestCase):
         self.assertContains(response, reverse('admin_bookings'))
         self.assertEqual(self.client.get(reverse('admin_customer_detail', args=[self.user.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse('admin_create')).status_code, 200)
-        self.assertContains(self.client.get(reverse('notifications')), 'Send a notification to all clients')
+        self.assertContains(self.client.get(reverse('notifications')), 'Send a message to all clients')
 
 
 class BookingCalendarTests(DataMixin, TestCase):

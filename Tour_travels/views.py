@@ -26,7 +26,7 @@ from .models import (
 from .bookings import BookingUnavailable, expire_stale_holds, set_booking_status
 from .destination_tours import top_up_dates
 from .calendar_service import (
-    booking_statistics, next_bookable_slots, slot_status, upcoming_bookable_slots,
+    booking_statistics, hours_by_day, next_bookable_slots, slot_status, upcoming_bookable_slots,
 )
 from .roles import is_admin_user
 
@@ -221,6 +221,7 @@ def package_detail(request, slug):
             review_form = ReviewForm()
     top_up_dates(package)  # automatic destination tours always have dates ahead
     open_dates = [{'slot': slot, 'status': slot_status(slot)} for slot in upcoming_bookable_slots(package)]
+    booking_days = hours_by_day(package)
     my_bookings = []
     if request.user.is_authenticated:
         my_bookings = (request.user.bookings
@@ -235,6 +236,7 @@ def package_detail(request, slug):
         'review_form': review_form,
         'open_dates': open_dates,
         'next_date': open_dates[0] if open_dates else None,
+        'booking_days': booking_days,
         'my_bookings': my_bookings,
         'photos': package.photos.filter(is_active=True),
         'rule': getattr(package, 'schedule_rule', None),

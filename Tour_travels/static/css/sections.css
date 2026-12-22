@@ -183,3 +183,30 @@
   .summary-card { padding: 20px; }
   .summary-table th { width: 45%; }
 }
+
+/* Tour page: day-by-day hours. Each hour is one group; booked hours are greyed out. */
+.hours-intro { color: var(--muted); font-size: .93rem; margin-bottom: 12px; }
+.hours-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .84rem; color: var(--muted); margin-bottom: 14px; }
+.hours-legend .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.hours-legend .dot.free { background: #1f8a5b; }
+.hours-legend .dot.taken { background: #c9ced4; }
+.hours-legend .dot.closed { background: transparent; border: 1px dashed #b5bbc2; }
+.hour-days { display: grid; gap: 14px; }
+.hour-day { border: 1px solid var(--line, #e3e6ea); border-radius: 14px; padding: 14px 16px; background: var(--card, #fff); }
+.hour-day-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.hour-day-head strong { display: block; font-size: 1rem; }
+.hour-day-head span { font-size: .83rem; color: var(--muted); }
+.hour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.hour-chip { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px;
+  border-radius: 10px; font-weight: 700; font-size: .92rem; text-decoration: none; border: 1px solid transparent; }
+.hour-chip small { font-weight: 500; font-size: .7rem; }
+.hour-chip.is-free { background: #e4f5ec; color: #12603f; border-color: #b9e3cc; transition: transform .12s, background .12s; }
+.hour-chip.is-free:hover, .hour-chip.is-free:focus-visible { background: #1f8a5b; color: #fff; transform: translateY(-1px); }
+.hour-chip.is-taken { background: #eef0f2; color: #8a929b; text-decoration: line-through; cursor: not-allowed; }
+.hour-chip.is-taken small { text-decoration: none; }
+.hour-chip.is-closed { color: #a3a9b0; border: 1px dashed #cfd4d9; }
+.hours-more { margin-top: 12px; font-size: .9rem; }
+.next-hour { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
+.next-hour-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.next-hour-time { font-size: 2.1rem; line-height: 1.1; }
+.next-hour-date { font-size: .9rem; color: var(--muted); margin-bottom: 8px; }

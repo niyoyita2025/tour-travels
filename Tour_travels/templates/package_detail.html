@@ -1,4 +1,4 @@
-﻿{% extends 'base.html' %}
+{% extends 'base.html' %}
 {% block title %}{{ package.title }}{% endblock %}
 {% block meta_description %}{{ package.summary }}{% endblock %}
 
@@ -16,7 +16,7 @@
     <div class="facts">
       <div class="fact"><span>Duration</span><strong>{{ package.duration_days }} day{{ package.duration_days|pluralize }}</strong></div>
       <div class="fact"><span>Group size</span><strong>{% if package.min_guests > 1 %}{{ package.min_guests }} to {{ package.max_guests }}{% else %}Up to {{ package.max_guests }}{% endif %} guests</strong></div>
-      {% if rule %}<div class="fact"><span>Start times</span><strong>{{ rule.default_start|time:"H:i" }}–{{ rule.last_start|time:"H:i" }}, every {{ rule.interval_hours }} h</strong></div>{% endif %}
+      {% if rule %}<div class="fact"><span>Start times</span><strong>{{ rule.default_start|time:"H:i" }}–{{ rule.last_start|time:"H:i" }}, every {% if rule.interval_hours == 1 %}hour{% else %}{{ rule.interval_hours }} h{% endif %}</strong></div><div class="fact"><span>Each booking</span><strong>{{ rule.tour_hours }} hour{{ rule.tour_hours|pluralize }}, one group</strong></div>{% endif %}
       <div class="fact"><span>Category</span><strong>{{ package.category.name|default:"Tour" }}</strong></div>
       <div class="fact"><span>Rating</span><strong>{% if package.average_rating %}★ {{ package.average_rating }} ({{ package.review_count }}){% else %}No reviews yet{% endif %}</strong></div>
     </div>
@@ -79,25 +79,42 @@
     </div>
 
     <div class="detail-body" id="dates">
-      <h2>Open dates and times</h2>
-      <p style="color:var(--muted);font-size:.92rem">Choose a date, then pick your starting time and how many hours you want on the calendar. Dates change as seats are booked.</p>
-      {% if open_dates %}
-        <div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Starts</th><th>Seats left</th><th>Availability</th><th></th></tr></thead>
-          <tbody>
-            {% for item in open_dates %}
-              <tr>
-                <td>{{ item.slot.date|date:"D j M Y" }}</td>
-                <td>{{ item.slot.start_time|time:"H:i" }}</td>
-                <td>{{ item.slot.seats_remaining }} of {{ item.slot.capacity }}</td>
-                <td><span class="slot-chip{% if item.status == 'limited' %} is-limited{% endif %}">{% if item.status == 'limited' %}Limited seats{% else %}Available{% endif %}</span></td>
-                <td><a class="btn btn-dark btn-sm" href="{% url 'tour_calendar' package.slug %}?date={{ item.slot.date|date:'Y-m-d' }}">Book this date</a></td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table></div>
+      <h2>Choose your day and hour</h2>
+      <p class="hours-intro">Each hour is for one group only. When a group books an hour, it is marked <strong>Booked</strong>
+        and the next guest takes the next free hour, so groups never meet on the same tour at the same time.</p>
+      {% if booking_days %}
+        <div class="hours-legend" aria-hidden="true">
+          <span><i class="dot free"></i>Free – tap to book</span>
+          <span><i class="dot taken"></i>Booked</span>
+          <span><i class="dot closed"></i>Passed or closed</span>
+        </div>
+        <div class="hour-days">
+          {% for day in booking_days %}
+            <div class="hour-day">
+              <div class="hour-day-head">
+                <div>
+                  <strong>{{ day.date|date:"l j F" }}</strong>
+                  <span>{{ day.free_count }} free hour{{ day.free_count|pluralize }}{% if day.taken_count %} · {{ day.taken_count }} booked{% endif %}</span>
+                </div>
+                <a class="btn btn-dark btn-sm" href="{{ day.next_free.book_url }}">Book {{ day.next_free.slot.start_time|time:"H:i" }}</a>
+              </div>
+              <div class="hour-grid">
+                {% for hour in day.hours %}
+                  {% if hour.state == 'free' %}
+                    <a class="hour-chip is-free" href="{{ hour.book_url }}" title="Book {{ day.date|date:'j M' }} at {{ hour.slot.start_time|time:'H:i' }}">{{ hour.slot.start_time|time:"H:i" }}</a>
+                  {% elif hour.state == 'taken' %}
+                    <span class="hour-chip is-taken" title="Already booked">{{ hour.slot.start_time|time:"H:i" }}<small>Booked</small></span>
+                  {% else %}
+                    <span class="hour-chip is-closed">{{ hour.slot.start_time|time:"H:i" }}</span>
+                  {% endif %}
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        <p class="hours-more"><a class="linkish" href="{% url 'tour_calendar' package.slug %}">See more dates on the calendar →</a></p>
       {% else %}
-        <div class="empty" style="padding:26px">No open dates right now. <a class="linkish" href="{% url 'contact' %}">Ask us about other dates</a>.</div>
+        <div class="empty" style="padding:26px">No open hours right now. <a class="linkish" href="{% url 'contact' %}">Ask us about other dates</a>.</div>
       {% endif %}
     </div>
 
@@ -154,13 +171,18 @@
   </div>
 
   <aside class="side-card">
-    {% if next_date %}
-      <div class="offer" style="margin-top:14px">
-        <span class="slot-chip{% if next_date.status == 'limited' %} is-limited{% endif %}">Next: {{ next_date.slot.date|date:"D j M Y" }} at {{ next_date.slot.start_time|time:"H:i" }} · {{ next_date.slot.seats_remaining }} seat{{ next_date.slot.seats_remaining|pluralize }} left</span>
-        <a class="btn btn-primary btn-block" href="{% url 'tour_calendar' package.slug %}?date={{ next_date.slot.date|date:'Y-m-d' }}">Book Now →</a>
+    {% if booking_days %}
+      {% with first=booking_days.0 %}
+      <div class="offer next-hour">
+        <span class="next-hour-label">Next free hour</span>
+        <strong class="next-hour-time">{{ first.next_free.slot.start_time|time:"H:i" }}</strong>
+        <span class="next-hour-date">{{ first.date|date:"l j F Y" }}</span>
+        <a class="btn btn-primary btn-block" href="{{ first.next_free.book_url }}">Book this hour →</a>
+        <a class="btn btn-light btn-block" style="margin-top:8px" href="#dates">Choose another hour</a>
       </div>
+      {% endwith %}
     {% else %}
-      <span class="slot-chip is-full" style="margin-top:14px">No open dates right now</span>
+      <span class="slot-chip is-full" style="margin-top:14px">No open hours right now</span>
       <a class="btn btn-light btn-block" style="margin-top:10px" href="{% url 'tour_calendar' package.slug %}">See the calendar</a>
     {% endif %}
 

@@ -4,6 +4,7 @@ Also used by administrators for their own notification inbox.
 """
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -35,9 +36,15 @@ def my_reviews(request):
 @login_required
 def notifications_list(request):
     items = request.user.notifications.all()
-    context = {'page': _paginate(request, items), 'unread': items.filter(is_read=False).count()}
+    show = request.GET.get('show', '')
+    total = items.count()
+    unread = items.filter(is_read=False).count()
+    if show == 'unread':
+        items = items.filter(is_read=False)
+    context = {'page': _paginate(request, items), 'unread': unread, 'total': total, 'show': show}
     if is_admin_user(request.user):
         context['broadcast_form'] = BroadcastForm()
+        context['client_count'] = get_user_model().objects.filter(is_staff=False, is_active=True).count()
     return render(request, 'notifications.html', context)
 
 

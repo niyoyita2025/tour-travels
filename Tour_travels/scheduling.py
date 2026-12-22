@@ -8,18 +8,27 @@ Automatic timetables. A tour with a ScheduleRule gets its start times made for i
                    the rule are removed, capacities are aligned, and the window is opened again.
 * top_up           keeps a tour bookable when visitors open its calendar (as automatic tours do).
 * first_fitting_slot  the earliest start time on a date that can take a group of this size now.
+* use_hourly_timetable  the website's standard timetable: a start time every hour from 08:00 to 17:00,
+                   each taken by the first group that books it for one hour. The next guest sees the
+                   next free hour, so two groups never meet on the same tour at the same time.
 
 Booked times are never removed or changed here. Conflicts, daily capacity and seats are still
 decided by bookings.py inside a transaction when a booking is saved.
 """
 
-from datetime import timedelta
+from datetime import time, timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from .calendar_service import effective_remaining, schedules_in_range
 from .models import ScheduleRule, TourSchedule
+
+
+HOURLY_FIRST_START = time(8, 0)
+HOURLY_LAST_START = time(17, 0)
+HOURLY_TOUR_HOURS = 1
+HOURLY_DAYS_AHEAD = 30
 
 
 def rule_for(package):
@@ -110,3 +119,24 @@ def first_fitting_slot(package, travel_date, guests):
                 and effective_remaining(slot) >= guests):
             return slot
     return None
+
+
+def use_hourly_timetable(package, today=None):
+    """
+    Give a tour the standard hourly timetable (see the module notes) unless it already has its own.
+    Unbooked shared sessions on upcoming dates are removed; dates that already have bookings keep them.
+    Returns True when the timetable was added.
+    """
+    if rule_for(package) is not None:
+        return False
+    today = today or timezone.localdate()
+    starts = HOURLY_LAST_START.hour - HOURLY_FIRST_START.hour + 1
+    with transaction.atomic():
+        ScheduleRule.objects.create(
+            package=package, default_start=HOURLY_FIRST_START, last_start=HOURLY_LAST_START,
+            interval_hours=1, tour_hours=HOURLY_TOUR_HOURS, days_ahead=HOURLY_DAYS_AHEAD,
+            daily_capacity=max(starts * package.max_guests, 1))
+        TourSchedule.objects.filter(package=package, group_only=False, date__gte=today,
+                                    bookings__isnull=True).delete()
+    sync_rule(package)
+    return True

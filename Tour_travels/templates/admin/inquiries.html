@@ -3,43 +3,53 @@
 
 {% block dash %}
 <div class="dash-head">
-  <div><span class="kicker">Operations</span><h1>Contact messages &amp; enquiries</h1></div>
-</div>
-
-<div class="filter-bar" style="grid-template-columns:auto 1fr;justify-content:start">
-  <div class="field" style="display:flex;gap:8px;flex-wrap:wrap">
-    <a class="btn {% if state == 'open' %}btn-dark{% else %}btn-light{% endif %} btn-sm" href="{% url 'admin_inquiries' %}?state=open">Open</a>
-    <a class="btn {% if state == 'resolved' %}btn-dark{% else %}btn-light{% endif %} btn-sm" href="{% url 'admin_inquiries' %}?state=resolved">Resolved</a>
-    <a class="btn {% if state == 'all' %}btn-dark{% else %}btn-light{% endif %} btn-sm" href="{% url 'admin_inquiries' %}?state=all">All</a>
+  <div>
+    <span class="kicker">Customer management</span>
+    <h1>Contact messages</h1>
+    <p class="adm-lead">Messages sent from the Contact page. Reply to the guest, then mark the message as answered so the list only shows what still needs you.</p>
   </div>
 </div>
 
+<nav class="adm-tabs" aria-label="Message status">
+  <a class="adm-tab{% if state == 'open' %} is-active{% endif %}{% if counts.open %} is-attention{% endif %}" href="?state=open">Waiting for a reply <span class="adm-count">{{ counts.open }}</span></a>
+  <a class="adm-tab{% if state == 'resolved' %} is-active{% endif %}" href="?state=resolved">Answered <span class="adm-count">{{ counts.resolved }}</span></a>
+  <a class="adm-tab{% if state == 'all' %} is-active{% endif %}" href="?state=all">All <span class="adm-count">{{ counts.all }}</span></a>
+</nav>
+
 {% if page.object_list %}
-  <div class="stack">
+  <div class="adm-list">
     {% for inquiry in page %}
-      <div class="panel">
-        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <article class="adm-message{% if not inquiry.is_resolved %} is-open{% endif %}">
+        <header class="adm-message-head">
+          <div class="adm-avatar" aria-hidden="true">{{ inquiry.name|first|upper }}</div>
           <div>
-            <strong>{{ inquiry.name }}</strong>
-            <span class="status {% if inquiry.is_resolved %}completed{% else %}pending{% endif %}" style="margin-left:6px">{% if inquiry.is_resolved %}Resolved{% else %}Open{% endif %}</span>
-            <br><small><a href="mailto:{{ inquiry.email }}">{{ inquiry.email }}</a>{% if inquiry.phone %} · {{ inquiry.phone }}{% endif %} · {{ inquiry.created_at|date:"j M Y, H:i" }}</small>
-            <br><small>Interested in: {{ inquiry.package.title|default:"not specified" }}</small>
+            <h3>{{ inquiry.name }} <span class="status {% if inquiry.is_resolved %}completed{% else %}pending{% endif %}">{% if inquiry.is_resolved %}Answered{% else %}Waiting for a reply{% endif %}</span></h3>
+            <p class="adm-contact">
+              <a href="mailto:{{ inquiry.email }}">{{ inquiry.email }}</a>{% if inquiry.phone %} · <a href="tel:{{ inquiry.phone }}">{{ inquiry.phone }}</a>{% endif %}
+              · {{ inquiry.created_at|date:"D j M Y, H:i" }}
+            </p>
           </div>
-          <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">
-            <a class="btn btn-light btn-sm" href="mailto:{{ inquiry.email }}?subject=Your%20enquiry%20to%20Explore%20Rwanda">Reply by email</a>
-            {% if inquiry.is_resolved %}
-              <form class="inline-form" method="post" action="{% url 'admin_inquiry_reopen' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-light btn-sm" type="submit">Reopen</button></form>
-            {% else %}
-              <form class="inline-form" method="post" action="{% url 'admin_inquiry_resolve' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-dark btn-sm" type="submit">Mark resolved</button></form>
-            {% endif %}
-          </div>
+        </header>
+
+        {% if inquiry.package %}<p class="adm-tour">About the tour: <strong>{{ inquiry.package.title }}</strong></p>{% endif %}
+        <blockquote class="adm-quote">{{ inquiry.message|linebreaksbr }}</blockquote>
+
+        <div class="adm-reply">
+          <a class="btn btn-dark btn-sm" href="mailto:{{ inquiry.email }}?subject={{ 'Your message to '|urlencode }}{{ site.site_name|default:'Explore Rwanda'|urlencode }}&amp;body={{ 'Hello '|urlencode }}{{ inquiry.name|urlencode }}%2C%0A%0AThank%20you%20for%20your%20message.%0A%0A">✉ Reply by email</a>
+          {% if inquiry.whatsapp %}
+            <a class="btn btn-light btn-sm" href="https://wa.me/{{ inquiry.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
+          {% endif %}
+          {% if inquiry.is_resolved %}
+            <form class="inline-form" method="post" action="{% url 'admin_inquiry_reopen' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-light btn-sm" type="submit">Move back to waiting</button></form>
+          {% else %}
+            <form class="inline-form" method="post" action="{% url 'admin_inquiry_resolve' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-sm" type="submit">✓ Mark as answered</button></form>
+          {% endif %}
         </div>
-        <p style="margin:12px 0 0">{{ inquiry.message|linebreaksbr }}</p>
-      </div>
+      </article>
     {% endfor %}
   </div>
   {% include '_pagination.html' %}
 {% else %}
-  <div class="empty">No messages in this list.</div>
+  <div class="empty">{% if state == 'open' %}No messages are waiting for a reply. 🎉{% else %}No messages in this list.{% endif %}</div>
 {% endif %}
 {% endblock %}

@@ -8,6 +8,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import RegexValidator
+from django.db.models import Q
 from django.utils import timezone
 from PIL import Image
 
@@ -660,8 +661,15 @@ class ScheduleRuleForm(StyledFormMixin, forms.ModelForm):
 
 
 class BroadcastForm(StyledFormMixin, forms.Form):
-    title = forms.CharField(max_length=160, label='Notification title')
-    message = forms.CharField(widget=forms.Textarea(attrs={'rows': 4}), max_length=2000)
+    title = forms.CharField(
+        max_length=160, label='Subject',
+        widget=forms.TextInput(attrs={'placeholder': 'e.g. New sunset tour from January', 'maxlength': 160}),
+        help_text='A short line clients see first.')
+    message = forms.CharField(
+        max_length=2000, label='Message',
+        widget=forms.Textarea(attrs={'rows': 6, 'maxlength': 2000,
+                                     'placeholder': 'Write what clients need to know: what changes, when, and what to do.'}),
+        help_text='Up to 2,000 characters. It appears in every client\'s notifications.')
 
 
 class PaymentStatusForm(StyledFormMixin, forms.ModelForm):
@@ -808,11 +816,30 @@ class AdminBookingForm(StyledFormMixin, forms.Form):
     destination = forms.ModelChoiceField(queryset=Destination.objects.none(), required=False,
                                          label='Destination the client will visit')
 
-    def __init__(self, *args, package, **kwargs):
+    def __init__(self, *args, package, current=None, **kwargs):
         super().__init__(*args, **kwargs)
         places = package.destinations.filter(is_active=True).order_by('name')
         self.fields['destination'].queryset = places if places.exists() else Destination.objects.filter(
             is_active=True).order_by('name')
-        self.fields['schedule'].queryset = TourSchedule.objects.filter(package=package).order_by('date', 'start_time')
-        self.fields['schedule'].label_from_instance = (
-            lambda s: f'{s.date:%a %d %b %Y} at {s.start_time:%H:%M} · {s.seats_remaining} seats free')
+        # Upcoming hours only (plus the booking's own, even if it has passed), so the list stays short.
+        current_id = getattr(current, 'pk', current)  # the booking's own hour stays listed even once passed
+        upcoming = Q(date__gte=timezone.localdate())
+        if current_id:
+            upcoming |= Q(pk=current_id)
+        self.fields['schedule'].queryset = (TourSchedule.objects.filter(package=package).filter(upcoming)
+                                            .order_by('date', 'start_time'))
+        self.fields['schedule'].help_text = 'Only free hours can be chosen; an hour another group has booked is refused.'
+
+        def label(slot):
+            if str(slot.pk) == str(current_id):
+                state = 'this booking'
+            elif not slot.is_open:
+                state = 'closed'
+            elif slot.seats_remaining <= 0:
+                state = 'booked by another group'
+            elif slot.group_only:
+                state = 'free'
+            else:
+                state = f'{slot.seats_remaining} seats free'
+            return f'{slot.date:%a %d %b %Y} · {slot.start_time:%H:%M} · {state}'
+        self.fields['schedule'].label_from_instance = label

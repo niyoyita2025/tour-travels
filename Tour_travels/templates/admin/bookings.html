@@ -4,56 +4,98 @@
 {% block dash %}
 <div class="dash-head">
   <div>
-    <span class="kicker">Bookings</span>
-    <h1>Bookings &amp; reservations</h1>
-    <p style="color:var(--muted);margin:6px 0 0">Every booking, with its date, starting time, duration and status. New bookings appear here straight away.</p>
+    <span class="kicker">Booking management</span>
+    <h1>Reservations</h1>
+    <p class="adm-lead">Each booking shows its day and hour, who booked and how many guests. Pending requests are waiting for you to confirm them.</p>
   </div>
   <a class="btn btn-dark" href="{% url 'admin_calendar' %}">Open the booking calendar</a>
 </div>
 
-<form method="get" action="{% url 'admin_bookings' %}" class="filter-bar" style="grid-template-columns:2fr 1fr auto">
-  <div class="field"><label for="q">Search</label><input class="input" id="q" name="q" value="{{ q }}" placeholder="Reference, name, email or tour"></div>
-  <div class="field"><label for="status">Status</label>
-    <select class="input" id="status" name="status">
-      <option value="">All statuses</option>
-      {% for value, label in status_choices %}<option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+{% if pending_count and status != 'pending' %}
+  <a class="adm-alert" href="?status=pending{% if when %}&when={{ when }}{% endif %}">
+    <strong>{{ pending_count }} request{{ pending_count|pluralize }} waiting for you</strong>
+    <span>Confirm or cancel {{ pending_count|pluralize:"it,them" }} before the hold runs out →</span>
+  </a>
+{% endif %}
+
+<nav class="adm-tabs" aria-label="Booking status">
+  {% for tab in tabs %}
+    <a href="?status={{ tab.value }}{% if when %}&when={{ when }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}"
+       class="adm-tab{% if status == tab.value %} is-active{% endif %}{% if tab.value == 'pending' and tab.count %} is-attention{% endif %}">
+      {{ tab.label }} <span class="adm-count">{{ tab.count }}</span>
+    </a>
+  {% endfor %}
+</nav>
+
+<form method="get" action="{% url 'admin_bookings' %}" class="adm-filter">
+  <input type="hidden" name="status" value="{{ status }}">
+  <div class="field adm-filter-search">
+    <label for="q">Search</label>
+    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Reference, name, email, phone or tour">
+  </div>
+  <div class="field">
+    <label for="when">Travel day</label>
+    <select class="input" id="when" name="when">
+      <option value=""{% if not when %} selected{% endif %}>Any day</option>
+      <option value="today"{% if when == 'today' %} selected{% endif %}>Today</option>
+      <option value="upcoming"{% if when == 'upcoming' %} selected{% endif %}>Today and later</option>
+      <option value="past"{% if when == 'past' %} selected{% endif %}>Already passed</option>
     </select>
   </div>
-  <button class="btn btn-dark" type="submit">Filter</button>
+  <button class="btn btn-dark" type="submit">Show</button>
+  {% if q or when %}<a class="btn btn-light" href="?status={{ status }}">Clear</a>{% endif %}
 </form>
 
 {% if page.object_list %}
-  <div class="panel table-wrap">
-    <table>
-      <thead><tr><th>Reference</th><th>Customer</th><th>Tour</th><th>Date</th><th>Starts</th><th>Hours</th><th>Guests</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>
-        {% for booking in page %}
-          <tr>
-            <td><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></td>
-            <td>{{ booking.full_name }}<br><small>{{ booking.email }} · {{ booking.phone }}</small></td>
-            <td>{{ booking.package.title }}{% if booking.destination %}<br><small>Visiting: {{ booking.destination.name }}</small>{% endif %}</td>
-            <td>{{ booking.travel_date|date:"j M Y" }}</td>
-            <td>{% if booking.schedule %}{{ booking.schedule.start_time|time:"H:i" }}{% else %}—{% endif %}</td>
-            <td>{{ booking.duration_hours }}</td>
-            <td>{{ booking.guests }}</td>
-            <td>USD {{ booking.total_price }}<br><span class="status {{ booking.payment_status }}">{{ booking.get_payment_status_display }}</span></td>
-            <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
-            <td style="white-space:nowrap">
-              <a class="btn btn-light btn-sm" href="{% url 'admin_booking_edit' booking.pk %}">Edit</a>
-              {% if booking.status == 'pending' %}
-                <form class="inline-form" method="post" action="{% url 'admin_booking_status' booking.pk %}">{% csrf_token %}<input type="hidden" name="status" value="confirmed"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-dark btn-sm" type="submit">Confirm</button></form>
-              {% endif %}
-              {% if booking.status == 'pending' or booking.status == 'confirmed' %}
-                <form class="inline-form" method="post" action="{% url 'admin_booking_status' booking.pk %}" onsubmit="return confirm('Cancel this booking? The seats are released and the client is notified.');">{% csrf_token %}<input type="hidden" name="status" value="cancelled"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-danger btn-sm" type="submit">Cancel</button></form>
-              {% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="adm-list">
+    {% for booking in page %}
+      <article class="adm-booking is-{{ booking.status }}">
+        <div class="adm-when">
+          <span class="adm-day">{{ booking.travel_date|date:"j" }}</span>
+          <span class="adm-month">{{ booking.travel_date|date:"M Y" }}</span>
+          <span class="adm-hour">{% if booking.schedule %}{{ booking.schedule.start_time|time:"H:i" }}{% else %}—{% endif %}</span>
+          {% if booking.travel_date == today %}<span class="adm-today">Today</span>{% endif %}
+        </div>
+
+        <div class="adm-main">
+          <div class="adm-title-row">
+            <h3>{{ booking.full_name }}</h3>
+            <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
+          </div>
+          <p class="adm-tour">{{ booking.package.title }}{% if booking.destination %} · visiting {{ booking.destination.name }}{% endif %}</p>
+          <ul class="adm-facts">
+            <li><span>Guests</span>{{ booking.guests }}</li>
+            <li><span>Length</span>{{ booking.duration_hours }} hour{{ booking.duration_hours|pluralize }}</li>
+            <li><span>Reference</span><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></li>
+            <li><span>Payment</span><span class="status {{ booking.payment_status }}">{{ booking.get_payment_status_display }}</span></li>
+            <li><span>Total</span>USD {{ booking.total_price }}</li>
+          </ul>
+          <p class="adm-contact">
+            <a href="mailto:{{ booking.email }}">{{ booking.email }}</a>
+            {% if booking.phone %} · <a href="tel:{{ booking.phone }}">{{ booking.phone }}</a>{% endif %}
+            {% if booking.country %} · {{ booking.country }}{% endif %}
+          </p>
+          {% if booking.status == 'pending' and booking.expires_at %}
+            <p class="adm-hold">Held until {{ booking.expires_at|date:"D j M, H:i" }} — confirm before then, or the hour is released.</p>
+          {% endif %}
+          {% if booking.special_requests %}<p class="adm-note"><strong>Guest note:</strong> {{ booking.special_requests }}</p>{% endif %}
+        </div>
+
+        <div class="adm-actions">
+          {% if booking.status == 'pending' %}
+            <form method="post" action="{% url 'admin_booking_status' booking.pk %}">{% csrf_token %}<input type="hidden" name="status" value="confirmed"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-sm btn-block" type="submit">✓ Confirm</button></form>
+          {% endif %}
+          <a class="btn btn-light btn-sm btn-block" href="{% url 'admin_booking_edit' booking.pk %}">Change day, hour or details</a>
+          <a class="btn btn-light btn-sm btn-block" href="{{ booking.get_absolute_url }}">View booking</a>
+          {% if booking.status == 'pending' or booking.status == 'confirmed' %}
+            <form method="post" action="{% url 'admin_booking_status' booking.pk %}" onsubmit="return confirm('Cancel booking {{ booking.reference }} for {{ booking.full_name|escapejs }}? The hour becomes free again and the client is told.');">{% csrf_token %}<input type="hidden" name="status" value="cancelled"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-danger btn-sm btn-block" type="submit">Cancel booking</button></form>
+          {% endif %}
+        </div>
+      </article>
+    {% endfor %}
   </div>
   {% include '_pagination.html' %}
 {% else %}
-  <div class="empty">No bookings match these filters.</div>
+  <div class="empty">No bookings match these filters.{% if q or when or status %} <a class="linkish" href="{% url 'admin_bookings' %}">Show every booking</a>{% endif %}</div>
 {% endif %}
 {% endblock %}

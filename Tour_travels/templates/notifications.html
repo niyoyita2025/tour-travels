@@ -6,7 +6,7 @@
   <div>
     <span class="kicker">Inbox</span>
     <h1>Notifications</h1>
-    <p style="color:var(--muted);margin:6px 0 0">{% if is_admin_user %}Bookings, payments and enquiries that need attention.{% else %}Booking confirmations, status changes and payment updates.{% endif %}</p>
+    <p class="adm-lead">{% if is_admin_user %}New bookings, changes, payments and messages that need your attention. Open one to go straight to it.{% else %}Booking confirmations, status changes and payment updates.{% endif %}</p>
   </div>
   {% if unread_count %}
     <form class="inline-form" method="post" action="{% url 'notifications_read_all' %}">{% csrf_token %}<button class="btn btn-light" type="submit">Mark all as read ({{ unread_count }})</button></form>
@@ -14,33 +14,80 @@
 </div>
 
 {% if broadcast_form %}
-  <div class="panel">
-    <h2>Send a notification to all clients</h2>
-    <p style="color:var(--muted);font-size:.9rem">For announcements such as a closed day or a new tour. It appears in every client's notifications.</p>
-    <form method="post" action="{% url 'admin_broadcast' %}" novalidate>
+  <details class="panel adm-compose" id="compose" {% if broadcast_form.errors or request.GET.compose %}open{% endif %}>
+    <summary>
+      <span class="adm-compose-icon" aria-hidden="true">📣</span>
+      <span><strong>Send a message to all clients</strong><small>For news such as a closed day or a new tour. It reaches {{ client_count }} client account{{ client_count|pluralize }}.</small></span>
+      <span class="adm-compose-open">Write a message</span>
+    </summary>
+    <form method="post" action="{% url 'admin_broadcast' %}" novalidate data-compose>
       {% csrf_token %}
-      <div class="form-grid">{% include '_form_fields.html' with form=broadcast_form %}</div>
-      <div class="form-foot"><button class="btn btn-dark" type="submit">Send to all clients</button></div>
+      <div class="form-grid">
+        {% include '_field.html' with field=broadcast_form.title %}
+        {% include '_field.html' with field=broadcast_form.message %}
+      </div>
+      <div class="adm-preview" aria-live="polite">
+        <span class="adm-preview-label">Preview of what clients see</span>
+        <strong data-preview-title>Your subject</strong>
+        <p data-preview-message>Your message</p>
+        <small data-preview-count>0 / 2000</small>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-dark" type="submit" onclick="return confirm('Send this message to all {{ client_count }} client account{{ client_count|pluralize }}? It cannot be taken back.');">Send to {{ client_count }} client{{ client_count|pluralize }}</button>
+      </div>
     </form>
-  </div>
+  </details>
 {% endif %}
 
-<div class="panel">
+<nav class="adm-tabs" aria-label="Show">
+  <a class="adm-tab{% if show != 'unread' %} is-active{% endif %}" href="?">All <span class="adm-count">{{ total }}</span></a>
+  <a class="adm-tab{% if show == 'unread' %} is-active{% endif %}{% if unread %} is-attention{% endif %}" href="?show=unread">Unread <span class="adm-count">{{ unread }}</span></a>
+</nav>
+
+<div class="panel adm-inbox">
   {% for item in page %}
-    <div class="notif {% if not item.is_read %}unread{% endif %}">
-      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <strong>{{ item.title }}</strong>
-        <small style="color:var(--muted)">{{ item.created_at|date:"j M Y, H:i" }}</small>
+    {% with t=item.title|lower %}
+    <div class="adm-notif{% if not item.is_read %} is-unread{% endif %}">
+      <span class="adm-notif-icon" aria-hidden="true">{% if 'cancel' in t %}✕{% elif 'payment' in t or 'paid' in t %}💳{% elif 'message' in t or 'enquiry' in t or 'inquiry' in t %}✉{% elif 'review' in t %}★{% elif 'booking' in t or 'request' in t %}📅{% else %}🔔{% endif %}</span>
+      <div class="adm-notif-body">
+        <div class="adm-notif-top">
+          <strong>{{ item.title }}</strong>
+          {% if not item.is_read %}<span class="adm-new">New</span>{% endif %}
+          <small>{{ item.created_at|date:"D j M, H:i" }} · {{ item.created_at|timesince }} ago</small>
+        </div>
+        {% if item.message %}<p>{{ item.message|linebreaksbr }}</p>{% endif %}
       </div>
-      {% if item.message %}<p>{{ item.message }}</p>{% endif %}
       <form class="inline-form" method="post" action="{% url 'notification_read' item.pk %}">
         {% csrf_token %}
-        <button class="btn btn-light btn-sm" type="submit">{% if item.link %}Open{% else %}Mark as read{% endif %}</button>
+        <button class="btn {% if item.link %}btn-dark{% else %}btn-light{% endif %} btn-sm" type="submit">{% if item.link %}Open{% else %}Mark as read{% endif %}</button>
       </form>
     </div>
+    {% endwith %}
   {% empty %}
-    <p style="color:var(--muted)">No notifications yet.</p>
+    <p class="adm-empty-line">{% if show == 'unread' %}You have read everything. 🎉{% else %}No notifications yet.{% endif %}</p>
   {% endfor %}
   {% include '_pagination.html' %}
 </div>
+
+{% if broadcast_form %}
+<script>
+  (function () {
+    var form = document.querySelector('[data-compose]');
+    if (!form) return;
+    var title = form.querySelector('[name="title"]');
+    var message = form.querySelector('[name="message"]');
+    var pTitle = form.querySelector('[data-preview-title]');
+    var pMessage = form.querySelector('[data-preview-message]');
+    var pCount = form.querySelector('[data-preview-count]');
+    function update() {
+      pTitle.textContent = title.value.trim() || 'Your subject';
+      pMessage.textContent = message.value.trim() || 'Your message';
+      pCount.textContent = message.value.length + ' / 2000';
+    }
+    title.addEventListener('input', update);
+    message.addEventListener('input', update);
+    update();
+  })();
+</script>
+{% endif %}
 {% endblock %}

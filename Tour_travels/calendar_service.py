@@ -265,6 +265,42 @@ def upcoming_bookable_slots(package, limit=10, days=120, today=None):
     return open_slots[:limit]
 
 
+def hours_by_day(package, days=7, look_ahead=60, today=None):
+    """
+    The tour's next `days` dates that still have a free start time, each with every start time of that date:
+      free   – can be booked now (the link books that exact hour);
+      taken  – another group has it, or its tour time runs into it;
+      closed – closed by staff or already started.
+    The next guest therefore sees which hours are gone and picks the next free one.
+    """
+    today = today or timezone.localdate()
+    slots = schedules_in_range(today, today + timedelta(days=look_ahead), package)
+    by_date = {}
+    for slot in sorted(slots, key=lambda s: (s.date, s.start_time)):
+        by_date.setdefault(slot.date, []).append(slot)
+    result = []
+    for day, day_slots in by_date.items():
+        hours = []
+        for slot in day_slots:
+            if not slot.is_open or slot.has_started:
+                state = 'closed'
+            elif slot.reserved_by_time or effective_remaining(slot) <= 0:
+                state = 'taken'
+            else:
+                state = 'free'
+            hours.append({'slot': slot, 'state': state, 'remaining': effective_remaining(slot),
+                          'book_url': (f"{reverse('book_package', args=[package.slug])}?schedule={slot.pk}"
+                                       if state == 'free' else '')})
+        free = [h for h in hours if h['state'] == 'free']
+        if not free:
+            continue
+        result.append({'date': day, 'hours': hours, 'free_count': len(free), 'next_free': free[0],
+                       'taken_count': sum(1 for h in hours if h['state'] == 'taken')})
+        if len(result) >= days:
+            break
+    return result
+
+
 def slot_status(slot):
     """'limited' when few seats are left or someone is waiting to pay, otherwise 'available'."""
     if (slot.pending_seats or 0) or slot.seats_remaining <= settings.LIMITED_SEATS_THRESHOLD:
