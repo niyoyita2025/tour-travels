@@ -16,6 +16,8 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from .review_requests import send_due_review_requests
+
 logger = logging.getLogger(__name__)
 
 CHECK_EVERY = 15 * 60
@@ -69,6 +71,10 @@ def run_if_due():
         send_due_reminders()
     except Exception:  # noqa: BLE001 - a reminder problem must never break a page
         logger.exception('Booking reminders failed')
+    try:
+        send_due_review_requests()
+    except Exception:  # noqa: BLE001 - nor may a review request problem
+        logger.exception('Review requests failed')
 
 
 class ReminderMiddleware:

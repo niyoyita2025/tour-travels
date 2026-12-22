@@ -180,6 +180,23 @@ def booking_reminder(booking):
     return sent
 
 
+def review_request(booking):
+    """The tour has taken place: ask the guest to review it. Returns True when Gmail accepted the email."""
+    package = booking.package
+    review_url = package.get_absolute_url() + '#write-review'
+    sent = deliver(Message(
+        kind='review_request', to=booking.email, subject=f'How was {package.title}?',
+        title='How was your tour?',
+        paragraphs=[f'Dear {booking.full_name},',
+                    f'Thank you for taking {package.title} with us. We would love to hear how it went.',
+                    'Your review helps other travellers choose their tour.'],
+        button_url=absolute(review_url), button_text='Write a review',
+        closing='Thank you for your time.'))
+    if sent:
+        notify_user(booking.user, 'How was your tour?', f'Share your review of {package.title}.', review_url)
+    return sent
+
+
 def schedule_changed(booking, old_description, actor=None):
     """A start time with this booking on it was moved or closed by staff."""
     _booking_email(booking, 'schedule_changed', f'Schedule change for booking {booking.reference}',

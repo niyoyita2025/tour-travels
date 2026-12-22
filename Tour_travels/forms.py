@@ -410,7 +410,7 @@ class NotificationSettingsForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = SiteSettings
         fields = ['staff_notification_email', 'email_staff_on_booking', 'send_booking_reminders',
-                  'reminder_hours_before']
+                  'reminder_hours_before', 'send_review_requests']
 
 
 class TourPackageForm(StyledFormMixin, forms.ModelForm):

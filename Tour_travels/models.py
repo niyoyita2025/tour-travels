@@ -475,6 +475,9 @@ class Booking(models.Model):
         help_text='A pending request not confirmed by this time is released so the seats can be sold again.')
     reminder_sent_at = models.DateTimeField(null=True, blank=True, editable=False,
                                             help_text='When the reminder email for this booking was sent.')
+    review_requested_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text='When the guest was asked to review this tour after it took place.')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -682,6 +685,8 @@ class SiteSettings(models.Model):
     reminder_hours_before = models.PositiveSmallIntegerField(
         'send reminders this many hours before', default=24,
         validators=[MinValueValidator(1), MaxValueValidator(168)])
+    send_review_requests = models.BooleanField(
+        'ask guests to review a tour after it takes place', default=True)
     footer_tagline = models.TextField(
         default="Local guided experiences that help international visitors discover Kigali's history, culture and everyday life.")
 
