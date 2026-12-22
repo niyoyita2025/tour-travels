@@ -41,9 +41,10 @@ class PricesHiddenFromClientsTests(DataMixin, TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertNotContains(response, 'USD')
 
-    def test_a_visitor_sees_price_on_request_on_the_tour_page(self):
+    def test_the_tour_page_shows_no_price_block(self):
         response = self.client.get(self.package.get_absolute_url())
-        self.assertContains(response, 'Price on request')
+        self.assertNotContains(response, 'Price on request')
+        self.assertNotContains(response, 'We agree the price, availability')
         self.assertNotContains(response, '35.00')
 
     def test_the_tours_page_cannot_filter_or_sort_by_price(self):

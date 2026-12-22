@@ -1409,7 +1409,7 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
         self.assertContains(self.client.get(reverse('packages')), 'Kigali Highlights Deluxe')
         page = self.client.get(self.package.get_absolute_url())
         self.assertNotContains(page, 'USD 40.00')  # prices are not shown to visitors
-        self.assertContains(page, 'Price on request')
+        self.assertNotContains(page, 'Price on request')
 
     def test_booking_shows_on_client_and_admin_dashboards(self):
         booking = self.make_booking(user=self.user, status=Booking.Status.PENDING)

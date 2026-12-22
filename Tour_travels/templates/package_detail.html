@@ -154,9 +154,6 @@
   </div>
 
   <aside class="side-card">
-    <div class="price">Price on request</div>
-    <p style="color:var(--muted);font-size:.9rem;margin:8px 0 0">Booking is a request. We agree the price, availability and arrangements with you directly.</p>
-
     {% if next_date %}
       <div class="offer" style="margin-top:14px">
         <span class="slot-chip{% if next_date.status == 'limited' %} is-limited{% endif %}">Next: {{ next_date.slot.date|date:"D j M Y" }} at {{ next_date.slot.start_time|time:"H:i" }} · {{ next_date.slot.seats_remaining }} seat{{ next_date.slot.seats_remaining|pluralize }} left</span>

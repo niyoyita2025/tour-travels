@@ -56,7 +56,6 @@
           <h3>{{ package.title }}</h3>
           <p>{{ package.summary }}</p>
           <ul>{% for line in package.highlight_list %}<li>{{ line }}</li>{% empty %}<li>{{ package.duration_days }} day{{ package.duration_days|pluralize }}</li>{% endfor %}</ul>
-          <p><strong>Price on request</strong> · contact us to agree it</p>
           <a class="btn {% if not package.is_featured %}btn-outline{% endif %}" href="{% url 'tour_calendar' package.slug %}">Book now →</a>
         </article>
       {% endfor %}

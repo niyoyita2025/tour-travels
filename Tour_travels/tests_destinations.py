@@ -58,7 +58,7 @@ class DestinationsSectionTests(DataMixin, TestCase):
         self.assertContains(response, f'Tours to {self.destination.name}')
         self.assertContains(response, self.package.title)
         self.assertNotContains(response, f'USD {self.package.price}')  # prices are agreed with the host
-        self.assertContains(response, 'Price on request')
+        self.assertNotContains(response, 'Price on request')
         self.assertContains(response, reverse('tour_calendar', args=[self.package.slug]))
         self.assertContains(response, 'Book this tour')
         self.assertNotContains(response, 'Hidden Tour')
@@ -101,7 +101,7 @@ class ToursSectionTests(DataMixin, TestCase):
                 self.assertNotContains(response, text)
         tour_page = self.client.get(self.package.get_absolute_url())
         self.assertNotContains(tour_page, 'USD 35.00')
-        self.assertContains(tour_page, 'Price on request')
+        self.assertNotContains(tour_page, 'Price on request')
         self.assertContains(tour_page, 'Book Now')
 
     def test_tours_page_has_no_destination_section(self):
