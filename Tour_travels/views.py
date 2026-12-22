@@ -6,8 +6,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import DatabaseError, connection
 from django.db.models import Count, Q, Sum
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -59,6 +60,22 @@ def _customer_booking(request, reference):
 
 
 # ---------- public pages ----------
+
+def healthz(request):
+    """A tiny page for UptimeRobot. Its database query keeps the web service and the database awake.
+
+    It answers 503 when the database cannot be reached, so the monitor reports the outage.
+    """
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+    except DatabaseError:
+        response = HttpResponse('database unavailable', status=503, content_type='text/plain')
+    else:
+        response = HttpResponse('ok', content_type='text/plain')
+    response['Cache-Control'] = 'no-store'  # every ping must reach the server, or it falls asleep
+    return response
+
 
 def page_not_found(request, exception=None):
     return render(request, '404.html', status=404)

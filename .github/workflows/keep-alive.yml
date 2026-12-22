@@ -1,10 +1,11 @@
 name: Keep Render site awake
 
-# Render's free web services sleep after 15 minutes without traffic.
-# This loads the tours page every 10 minutes so the service stays running.
+# Render's free web services sleep after 15 minutes without traffic, and the first visitor then sees
+# Render's loading screen. This requests the tiny /healthz/ page every 5 minutes (GitHub's shortest
+# schedule) as a backup to UptimeRobot, so the site and its database stay awake.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,9 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Request the tours page
+      - name: Request the keep-alive page
         run: |
-          curl --silent --show-error --output /dev/null \
+          curl --silent --show-error --output /dev/null --fail \
             --write-out "HTTP %{http_code} in %{time_total}s\n" \
-            --max-time 180 \
-            https://tour-travels-otuu.onrender.com/tours/
+            --max-time 180 --retry 2 --retry-delay 20 \
+            https://tour-travels-otuu.onrender.com/healthz/

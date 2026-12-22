@@ -9,6 +9,8 @@ from . import (
 urlpatterns = [
     # ----- Public pages -----
     path('', views.home, name='home'),
+    # Keep-alive for UptimeRobot (see views.healthz). Answers "ok" in a few milliseconds.
+    path('healthz/', views.healthz, name='healthz'),
     path('about/', views.about, name='about'),
     path('details/', manage_views.details_page, name='details'),
     path('faq/', views.faq, name='faq'),
