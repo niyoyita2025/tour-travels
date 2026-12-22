@@ -330,9 +330,8 @@ class InquiryForm(StyledFormMixin, forms.ModelForm):
 
 
 class TourSearchForm(StyledFormMixin, forms.Form):
+    # Prices are not shown or filtered on the website: clients agree the price with the host.
     SORT_CHOICES = [
-        ('price', 'Price: low to high'),
-        ('-price', 'Price: high to low'),
         ('-created_at', 'Newest'),
         ('duration_days', 'Shortest duration'),
         ('title', 'Name A–Z'),
@@ -341,16 +340,7 @@ class TourSearchForm(StyledFormMixin, forms.Form):
     q = forms.CharField(required=False, label='Search', max_length=100,
                         widget=forms.TextInput(attrs={'placeholder': 'Search tours or places'}))
     category = forms.ModelChoiceField(queryset=Category.objects.all(), required=False, empty_label='All categories')
-    min_price = forms.DecimalField(required=False, min_value=0, decimal_places=2, max_digits=10, label='Min price (USD)')
-    max_price = forms.DecimalField(required=False, min_value=0, decimal_places=2, max_digits=10, label='Max price (USD)')
-    sort = forms.ChoiceField(choices=SORT_CHOICES, required=False, initial='price')
-
-    def clean(self):
-        cleaned = super().clean()
-        lo, hi = cleaned.get('min_price'), cleaned.get('max_price')
-        if lo is not None and hi is not None and lo > hi:
-            raise forms.ValidationError('Minimum price cannot be higher than maximum price.')
-        return cleaned
+    sort = forms.ChoiceField(choices=SORT_CHOICES, required=False, initial='title')
 
 
 class BookingStatusForm(StyledFormMixin, forms.ModelForm):

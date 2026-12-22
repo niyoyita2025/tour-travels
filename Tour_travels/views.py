@@ -70,7 +70,7 @@ def permission_denied(request, exception=None):
 
 def home(request):
     destinations = Destination.objects.filter(is_active=True).order_by('-is_featured', 'name')[:8]
-    packages = TourPackage.objects.filter(is_active=True).order_by('-is_featured', 'price')[:3]
+    packages = TourPackage.objects.filter(is_active=True).order_by('-is_featured', 'title')[:3]
     return render(request, 'home.html', {
         'destinations': destinations,
         'packages': packages,
@@ -122,7 +122,7 @@ def destination_detail(request, slug):
     Reviews are the published guest reviews of the tours that visit this destination.
     """
     destination = _published_or_preview(request, Destination, slug=slug)
-    tours = _with_next_dates(destination.packages.filter(is_active=True).order_by('price', 'title'))
+    tours = _with_next_dates(destination.packages.filter(is_active=True).order_by('title'))
     photos = list(destination.photos.filter(is_active=True))
 
     reviews = (Review.objects.filter(is_published=True, package__is_active=True, package__destinations=destination)
@@ -184,11 +184,7 @@ def package_list(request):
                 | Q(description__icontains=data['q']) | Q(destinations__name__icontains=data['q'])).distinct()
         if data['category']:
             packages = packages.filter(category=data['category'])
-        if data['min_price'] is not None:
-            packages = packages.filter(price__gte=data['min_price'])
-        if data['max_price'] is not None:
-            packages = packages.filter(price__lte=data['max_price'])
-        packages = packages.order_by(data['sort'] or 'price')
+        packages = packages.order_by(data['sort'] or 'title')
     # Category chips: every category that has active tours, with how many. New categories appear automatically.
     category_chips = (Category.objects
                       .annotate(tour_count=Count('packages', filter=Q(packages__is_active=True), distinct=True))
@@ -286,8 +282,6 @@ def dashboard(request):
         'total_bookings': bookings.count(),
         'upcoming_count': bookings.filter(travel_date__gte=today).exclude(
             status=Booking.Status.CANCELLED).count(),
-        'total_spent': bookings.filter(status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED])
-        .aggregate(s=Sum('total_price'))['s'] or 0,
         'review_count': request.user.reviews.count(),
         'recent_notifications': request.user.notifications.all()[:5],
     }

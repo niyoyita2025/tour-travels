@@ -15,15 +15,12 @@
   <h2>By booking</h2>
   {% if bookings %}
     <table>
-      <thead><tr><th>Booking</th><th>Tour</th><th>Total</th><th>Received</th><th>Balance</th><th>Payment status</th></tr></thead>
+      <thead><tr><th>Booking</th><th>Tour</th><th>Payment status</th></tr></thead>
       <tbody>
         {% for booking in bookings %}
           <tr>
             <td><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></td>
             <td>{{ booking.package.title }}</td>
-            <td>USD {{ booking.total_price }}</td>
-            <td>USD {{ booking.amount_paid }}</td>
-            <td>USD {{ booking.balance_due }}</td>
             <td><span class="status {{ booking.payment_status }}">{{ booking.get_payment_status_display }}</span></td>
           </tr>
         {% endfor %}

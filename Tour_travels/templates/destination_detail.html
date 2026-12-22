@@ -183,13 +183,12 @@
       <section class="attr-section" id="tours">
         <h2>Tours to {{ destination.name }}</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>Tour</th><th>Duration</th><th>Price</th><th>Next open date</th><th></th></tr></thead>
+          <thead><tr><th>Tour</th><th>Duration</th><th>Next open date</th><th></th></tr></thead>
           <tbody>
             {% for tour in tours %}
               <tr>
                 <td><a class="linkish" href="{{ tour.get_absolute_url }}">{{ tour.title }}</a></td>
                 <td>{{ tour.duration_days }} day{{ tour.duration_days|pluralize }}</td>
-                <td>USD {{ tour.price }} / guest</td>
                 <td>{% if tour.next_slot %}{{ tour.next_slot.date|date:"D j M" }} at {{ tour.next_slot.start_time|time:"H:i" }}{% else %}Ask us{% endif %}</td>
                 <td><a class="btn btn-dark btn-sm" href="{% url 'tour_calendar' tour.slug %}{% if tour.next_slot %}?date={{ tour.next_slot.date|date:'Y-m-d' }}{% endif %}">Book this tour</a></td>
               </tr>
@@ -266,7 +265,7 @@
           <p>{{ review_total }} review{{ review_total|pluralize }} from our guests</p>
         {% endif %}
         {% if tours %}
-          <p class="attr-card-price">Tours from <strong>USD {{ tours.0.price }}</strong> / guest</p>
+          <p class="attr-card-price"><strong>Price on request</strong> · contact us to agree it</p>
           <a class="btn btn-primary btn-block" href="#tours">See tours and dates</a>
         {% else %}
           <a class="btn btn-primary btn-block" href="{% url 'contact' %}">Ask us about a visit</a>

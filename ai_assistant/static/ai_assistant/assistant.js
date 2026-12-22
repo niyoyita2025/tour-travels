@@ -91,7 +91,7 @@
     if (!greeted) {
       greeted = true;
       message(box.getAttribute('data-greeting'), true);
-      setSuggestions(['What tours do you offer?', 'Which destinations can I visit?', 'How much does a tour cost?',
+      setSuggestions(['What tours do you offer?', 'Which destinations can I visit?', 'How do I agree a price?',
         'Which dates are open?', 'How do I book?']);
     }
     input.focus();

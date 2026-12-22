@@ -39,10 +39,12 @@ class AssistantAnswerTests(DataMixin, TestCase):
     def ask(self, text):
         return engine.answer(text)
 
-    def test_prices_come_from_the_database(self):
+    def test_prices_are_never_stated_and_visitors_are_sent_to_agree_them(self):
         reply = self.ask('How much does Kigali Highlights cost?')
         self.assertEqual(reply.intent, 'price')
-        self.assertIn('USD 123.45 per guest', reply.text)
+        self.assertIn('agree the price directly', reply.text)
+        self.assertNotIn('123.45', reply.text)
+        self.assertNotIn('USD', reply.text)
         self.assertNotIn('35', reply.text)  # the figure from the fixture is not repeated
 
     def test_durations_come_from_the_database(self):
@@ -96,11 +98,18 @@ class AssistantAnswerTests(DataMixin, TestCase):
     def test_an_empty_question_is_answered_politely(self):
         self.assertEqual(self.ask('   ').intent, 'empty')
 
-    def test_recommendations_are_based_on_price_or_duration_preferences(self):
+    def test_recommendations_for_a_budget_do_not_quote_prices(self):
         reply = self.ask('I am on a budget, what do you recommend?')
         self.assertEqual(reply.intent, 'recommend')
-        self.assertIn('lowest prices', reply.text)
-        self.assertIn('USD 123.45', reply.text)
+        self.assertIn('agree the price directly', reply.text)  # budget talk is taken to the host
+        self.assertNotIn('123.45', reply.text)
+        self.assertNotIn('USD', reply.text)
+
+    def test_tour_list_shows_groups_but_no_prices(self):
+        reply = self.ask('What tours do you offer?')
+        self.assertIn('groups of 2 to', reply.text)
+        self.assertNotIn('USD', reply.text)
+        self.assertNotIn('123.45', reply.text)
 
 
 class AskEndpointTests(DataMixin, TestCase):

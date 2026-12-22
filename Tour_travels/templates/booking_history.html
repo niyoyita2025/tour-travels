@@ -20,7 +20,7 @@
 {% if page.object_list %}
   <div class="panel table-wrap">
     <table>
-      <thead><tr><th>Reference</th><th>Tour</th><th>Travel date</th><th>Guests</th><th>Total</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Reference</th><th>Tour</th><th>Travel date</th><th>Guests</th><th>Status</th><th></th></tr></thead>
       <tbody>
         {% for booking in page %}
           <tr>
@@ -28,7 +28,6 @@
             <td>{{ booking.package.title }}</td>
             <td>{{ booking.travel_date|date:"j M Y" }}{% if booking.schedule %}<br><small>{{ booking.schedule.start_time|time:"H:i" }} · {{ booking.duration_hours }} h</small>{% endif %}</td>
             <td>{{ booking.guests }}</td>
-            <td>USD {{ booking.total_price }}</td>
             <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
             <td><a class="linkish" href="{{ booking.get_absolute_url }}">View</a></td>
           </tr>

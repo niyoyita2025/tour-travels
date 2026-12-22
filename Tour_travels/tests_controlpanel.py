@@ -56,7 +56,7 @@ class ControlPanelTestCase(DataMixin, TestCase):
                               phone='+250700000001', country='Rwanda')
 
     def booking_data(self, **overrides):
-        data = {'guests': 1, 'duration_hours': 1, 'destination': self.destination.pk,
+        data = {'guests': 2, 'duration_hours': 1, 'destination': self.destination.pk,  # every tour takes at least 2
                 'full_name': 'Amina K', 'email': 'amina@example.com',
                 'phone': '+250700000000', 'country': 'Rwanda', 'special_requests': '', 'confirm': '1'}
         data.update(overrides)

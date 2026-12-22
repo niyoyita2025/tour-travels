@@ -2,8 +2,9 @@
 The travel assistant's answers.
 
 Every fact in a reply is read from the website database when the question is asked: destinations, tours,
-prices, durations, open dates and the booking policy. Where the website has no information, the assistant
-says so and points to the contact page. It never guesses a price, a place or an availability.
+durations, open dates and the booking policy. Prices are never published here: clients agree the price with
+the host directly. Where the website has no information, the assistant says so and points to the contact page.
+It never guesses a place or an availability.
 
 Questions about other people's bookings are refused, and customer details are never read.
 """
@@ -25,7 +26,7 @@ POLICY_URL = '/policies/booking-policy/'
 SUGGESTIONS = [
     'What tours do you offer?',
     'Which destinations can I visit?',
-    'How much does a tour cost?',
+    'How do I agree a price?',
     'Which dates are open?',
     'How do I book?',
 ]
@@ -76,7 +77,7 @@ def _intent(text):
 
 
 def _active_tours():
-    return list(TourPackage.objects.filter(is_active=True).select_related('category').order_by('price', 'title'))
+    return list(TourPackage.objects.filter(is_active=True).select_related('category').order_by('title'))
 
 
 def _named_tour(text, tours):
@@ -91,17 +92,13 @@ def _named_tour(text, tours):
     return best
 
 
-def _money(amount):
-    return f'USD {amount:,.2f}'
-
-
 def _greeting(text, config):
-    return Reply(f'{config.greeting} Try asking about tours, prices, open dates or destinations.', 'greeting',
+    return Reply(f'{config.greeting} Try asking about tours, open dates or destinations.', 'greeting',
                  suggestions=SUGGESTIONS)
 
 
 def _private(text, config):
-    return Reply('I can only share public information about our tours, destinations, prices and open dates. '
+    return Reply('I can only share public information about our tours, destinations and open dates. '
                  'For anything about a booking, sign in to your account, or contact us.', 'private',
                  links=[('Contact us', reverse('contact'))], suggestions=SUGGESTIONS)
 
@@ -130,23 +127,22 @@ def _tours(text, config):
     if not tours:
         return Reply('No tours are published on the website at the moment. Please contact us for details.', 'tours',
                      links=[('Contact us', reverse('contact'))])
-    lines = [f'- {t.title}: {_money(t.price)} per guest, {t.duration_days} day(s), groups of '
-             f'{t.min_guests} to {t.max_guests}.' for t in tours]
+    lines = [f'- {t.title}: {t.duration_days} day(s), groups of {t.min_guests} to {t.max_guests}.' for t in tours]
     return Reply('Our tours:\n' + '\n'.join(lines), 'tours',
                  links=[('Browse tours', reverse('packages'))], suggestions=SUGGESTIONS)
 
 
 def _price(text, config):
-    tours = _active_tours()
-    named = _named_tour(text, tours)
+    """Prices are not published on the website. Clients agree the price with the host directly."""
+    contact = ('Contact us to agree a price', reverse('contact'))
+    named = _named_tour(text, _active_tours())
     if named:
-        return Reply(f'{named.title} costs {_money(named.price)} per guest. It lasts {named.duration_days} '
-                     f'day(s). The price is for each guest; the total depends on the number of guests.',
-                     'price', links=[(named.title, named.get_absolute_url())])
-    if not tours:
-        return Reply('No tour prices are published at the moment. Please contact us for details.', 'price')
-    lines = [f'- {t.title}: {_money(t.price)} per guest' for t in tours]
-    return Reply('Prices are per guest:\n' + '\n'.join(lines), 'price', links=[('Browse tours', reverse('packages'))])
+        return Reply(f'We agree the price directly with each client. Contact us about {named.title} and we will talk '
+                     'through the price for your group and date.', 'price',
+                     links=[(named.title, named.get_absolute_url()), contact])
+    return Reply('We agree the price directly with each client. Choose a tour, then contact us and we will talk '
+                 'through the price for your group and date.', 'price',
+                 links=[('Browse tours', reverse('packages')), contact])
 
 
 def _duration(text, config):
@@ -206,16 +202,16 @@ def _recommend(text, config):
         return Reply('No tours are published at the moment, so there is nothing to recommend yet.', 'recommend',
                      links=[('Contact us', reverse('contact'))])
     lowered = text.lower()
-    if re.search(r'budget|cheap|afford|low cost|lowest', lowered):
-        ranked, reason = sorted(tours, key=lambda t: (t.price, t.title)), 'our lowest prices'
-    elif re.search(r'short|quick|half|few hours|one day|1 day', lowered):
-        ranked, reason = sorted(tours, key=lambda t: (t.duration_days, t.price)), 'our shortest tours'
+    if re.search(r'short|quick|half|few hours|one day|1 day', lowered):
+        ranked, reason = sorted(tours, key=lambda t: (t.duration_days, t.title)), 'our shortest tours'
     else:
-        ranked, reason = sorted(tours, key=lambda t: (not t.is_featured, t.price)), 'our featured tours'
+        ranked, reason = sorted(tours, key=lambda t: (not t.is_featured, t.title)), 'our featured tours'
     picks = ranked[:3]
-    lines = [f'- {t.title}: {_money(t.price)} per guest, {t.duration_days} day(s)' for t in picks]
+    lines = [f'- {t.title}: {t.duration_days} day(s), groups of {t.min_guests} to {t.max_guests}' for t in picks]
+    budget = (' We agree the price directly with each client, so contact us to talk about your budget.'
+              if re.search(r'budget|cheap|afford|low cost|lowest', lowered) else '')
     return Reply(f'Here are {reason}:\n' + '\n'.join(lines)
-                 + '\nTell me your budget, how long you can spend, or what interests you, and I can narrow it down.',
+                 + '\nTell me what interests you or how long you can spend, and I can narrow it down.' + budget,
                  'recommend', links=[(t.title, t.get_absolute_url()) for t in picks], suggestions=SUGGESTIONS)
 
 
@@ -233,8 +229,8 @@ def _contact(text, config):
 
 
 def _fallback(text, config):
-    return Reply('I can help with destinations, tours, prices, durations, open dates and booking. '
-                 'Try one of these questions:', 'fallback', suggestions=SUGGESTIONS)
+    return Reply('I can help with destinations, tours, durations, open dates and booking, and I can tell you how '
+                 'to agree a price. Try one of these questions:', 'fallback', suggestions=SUGGESTIONS)
 
 
 HANDLERS = {

@@ -8,7 +8,7 @@
   <div class="breadcrumbs"><a href="{% url 'home' %}">Home</a> / Tours</div>
   <span class="tour-eyebrow">Book a tour</span>
   <h1>Tours and open dates</h1>
-  <p>Pick a tour, see its next open date, then choose your starting time and how many hours on the calendar. Prices are per guest in USD.</p>
+  <p>Pick a tour, see its next open date, then choose your starting time and how many hours on the calendar. Contact us to agree the price for your group.</p>
   <a class="btn btn-primary" href="#tour-list">Book Now</a>
 </div></section>
 
@@ -27,8 +27,6 @@
   <form class="tour-filter" method="get" action="{% url 'packages' %}#tour-list" role="search">
     <div class="field"><label for="{{ form.q.id_for_label }}">Search</label>{{ form.q }}</div>
     <div class="field"><label for="{{ form.category.id_for_label }}">Category</label>{{ form.category }}</div>
-    <div class="field"><label for="{{ form.min_price.id_for_label }}">Min price</label>{{ form.min_price }}</div>
-    <div class="field"><label for="{{ form.max_price.id_for_label }}">Max price</label>{{ form.max_price }}</div>
     <div class="field"><label for="{{ form.sort.id_for_label }}">Sort by</label>{{ form.sort }}</div>
     <button class="btn btn-dark" type="submit">Apply</button>
   </form>

@@ -215,7 +215,6 @@ def _submit_booking(request, package):
             'package': package,
             'schedule': schedule,
             'data': form.cleaned_data,
-            'total': package.price * form.cleaned_data['guests'],
             'hidden': [(name, request.POST.get(name, '')) for name in SUMMARY_FIELDS],
         })
     if form.is_valid():

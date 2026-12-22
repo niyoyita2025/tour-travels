@@ -49,7 +49,7 @@ class DestinationsSectionTests(DataMixin, TestCase):
         self.assertContains(response, 'maps.google.com/maps?')
         self.assertContains(response, 'Open in Google Maps')
 
-    def test_destination_page_lists_its_published_tours_with_prices_and_booking_links(self):
+    def test_destination_page_lists_its_published_tours_with_booking_links_and_no_prices(self):
         self.package.destinations.add(self.destination)
         hidden = TourPackage.objects.create(title='Hidden Tour', summary='s', description='d', price=5,
                                             is_active=False)
@@ -57,7 +57,8 @@ class DestinationsSectionTests(DataMixin, TestCase):
         response = self.client.get(self.destination.get_absolute_url())
         self.assertContains(response, f'Tours to {self.destination.name}')
         self.assertContains(response, self.package.title)
-        self.assertContains(response, f'USD {self.package.price} / guest')
+        self.assertNotContains(response, f'USD {self.package.price}')  # prices are agreed with the host
+        self.assertContains(response, 'Price on request')
         self.assertContains(response, reverse('tour_calendar', args=[self.package.slug]))
         self.assertContains(response, 'Book this tour')
         self.assertNotContains(response, 'Hidden Tour')
@@ -94,12 +95,13 @@ class ToursSectionTests(DataMixin, TestCase):
         self.assertContains(response, self.package.summary)
         self.assertContains(response, self.package.get_absolute_url())
         self.assertContains(response, 'Tours and open dates')
-        # Duration, group size, next date, price and booking are on the tour page, not the card.
+        # Duration, group size, next date and booking are on the tour page, not the card. Prices are on no page.
         for text in ['USD 35.00', 'Up to 4 guests', 'seats left', 'tour-card-foot']:
             with self.subTest(text=text):
                 self.assertNotContains(response, text)
         tour_page = self.client.get(self.package.get_absolute_url())
-        self.assertContains(tour_page, 'USD 35.00')
+        self.assertNotContains(tour_page, 'USD 35.00')
+        self.assertContains(tour_page, 'Price on request')
         self.assertContains(tour_page, 'Book Now')
 
     def test_tours_page_has_no_destination_section(self):

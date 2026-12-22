@@ -154,8 +154,8 @@
   </div>
 
   <aside class="side-card">
-    <div class="price">USD {{ package.price }} <small>/ guest</small></div>
-    <p style="color:var(--muted);font-size:.9rem;margin:8px 0 0">Booking is a request. We confirm availability and arrangements with you.</p>
+    <div class="price">Price on request</div>
+    <p style="color:var(--muted);font-size:.9rem;margin:8px 0 0">Booking is a request. We agree the price, availability and arrangements with you directly.</p>
 
     {% if next_date %}
       <div class="offer" style="margin-top:14px">
@@ -168,7 +168,7 @@
     {% endif %}
 
     <p style="font-size:.85rem;margin-top:12px">Check live availability and pick a date. You can create an account or sign in when you are ready to book, and your choice is kept.</p>
-    <a class="btn btn-light btn-block" style="margin-top:10px" href="{% url 'contact' %}?tour={{ package.slug }}">Ask a question</a>
+    <a class="btn btn-light btn-block" style="margin-top:10px" href="{% url 'contact' %}?tour={{ package.slug }}">Contact us to agree a price</a>
   </aside>
 </div></section>
 {% endblock %}

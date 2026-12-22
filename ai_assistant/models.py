@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-GREETING = ('Hello! I can help you find destinations and tours, check prices and open dates, '
+GREETING = ('Hello! I can help you find destinations and tours, check open dates, '
             'and explain how booking works.')
 
 

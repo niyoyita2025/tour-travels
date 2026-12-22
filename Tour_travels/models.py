@@ -250,8 +250,8 @@ class TourPackage(Publishable):
                                 help_text='Price per guest, in USD.')
     duration_days = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
     min_guests = models.PositiveSmallIntegerField(
-        default=1, validators=[MinValueValidator(1)],
-        help_text='Smallest group a client can book (for example 2 or 3). Bookings below this are refused.')
+        default=2, validators=[MinValueValidator(1)],
+        help_text='Smallest group a client can book. Every tour takes at least 2 guests. Bookings below this are refused.')
     max_guests = models.PositiveSmallIntegerField(default=10, validators=[MinValueValidator(1)])
     image = models.ImageField(upload_to='packages/', blank=True, validators=IMAGE_VALIDATORS)
     image_url = models.URLField(blank=True, help_text='Optional web address of a photo, used when no image is uploaded.')
@@ -260,7 +260,7 @@ class TourPackage(Publishable):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['price', 'title']
+        ordering = ['title']
 
     def save(self, *args, **kwargs):
         if not self.slug:

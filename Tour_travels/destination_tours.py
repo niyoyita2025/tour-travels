@@ -8,8 +8,8 @@ Every destination has a bookable tour, created automatically.
   visits no other place. Otherwise the deletion is refused.
 * Open dates are kept ahead of time: the calendar tops them up, and `open_destination_tours` does it for all.
 
-Settings that control the defaults: AUTO_TOUR_PRICE, AUTO_TOUR_MAX_GUESTS, AUTO_TOUR_CAPACITY,
-AUTO_TOUR_DAYS_AHEAD and AUTO_TOUR_START_TIME.
+Settings that control the defaults: AUTO_TOUR_PRICE, AUTO_TOUR_MIN_GUESTS, AUTO_TOUR_MAX_GUESTS,
+AUTO_TOUR_CAPACITY, AUTO_TOUR_DAYS_AHEAD and AUTO_TOUR_START_TIMES (a morning and an evening session).
 """
 
 import os
@@ -33,14 +33,14 @@ def _short(text, limit=200):
 
 
 def open_dates(tour, days=None):
-    """Open the next `days` dates at the default start time. Dates already open are left as they are."""
+    """Open the next `days` dates at every morning and evening session. Dates already open are left as they are."""
     days = days or settings.AUTO_TOUR_DAYS_AHEAD
-    start_time = datetime.strptime(settings.AUTO_TOUR_START_TIME, '%H:%M').time()
+    start_times = [datetime.strptime(value, '%H:%M').time() for value in settings.AUTO_TOUR_START_TIMES]
     today = timezone.localdate()
+    seats = max(settings.AUTO_TOUR_CAPACITY, settings.AUTO_TOUR_MIN_GUESTS)
     TourSchedule.objects.bulk_create(
-        [TourSchedule(package=tour, date=today + timedelta(days=offset), start_time=start_time,
-                      capacity=settings.AUTO_TOUR_CAPACITY)
-         for offset in range(days)],
+        [TourSchedule(package=tour, date=today + timedelta(days=offset), start_time=start_time, capacity=seats)
+         for offset in range(days) for start_time in start_times],
         ignore_conflicts=True,
     )
 
@@ -77,6 +77,7 @@ def ensure_destination_tour(destination):
             description=description,
             price=Decimal(settings.AUTO_TOUR_PRICE),
             duration_days=1,
+            min_guests=settings.AUTO_TOUR_MIN_GUESTS,
             max_guests=settings.AUTO_TOUR_MAX_GUESTS,
             category=category,
             auto_for=destination,

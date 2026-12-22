@@ -6,7 +6,7 @@
   <div>
     <span class="kicker"><a href="{% url 'tour_calendar' package.slug %}?date={{ schedule.date|date:'Y-m-d' }}">← Back to the calendar</a></span>
     <h1>Complete your booking</h1>
-    <p style="color:var(--muted);margin:6px 0 0">{{ package.title }} · USD {{ package.price }} per guest</p>
+    <p style="color:var(--muted);margin:6px 0 0">{{ package.title }} · price agreed with us directly</p>
   </div>
 </div>
 
@@ -20,7 +20,7 @@
       <div class="form-grid">{% include '_form_fields.html' %}</div>
       <div class="form-foot">
         <button class="btn btn-dark" type="submit">Submit booking request</button>
-        <small>Your booking is a request. We confirm availability and price by email. Pending requests hold their seats for {{ hold_hours }} hours.</small>
+        <small>Your booking is a request. We confirm availability by email and agree the price with you directly. Pending requests hold their seats for {{ hold_hours }} hours.</small>
       </div>
     </form>
   </div>
@@ -32,7 +32,6 @@
       <div><dt>Date</dt><dd>{{ schedule.date|date:"l j F Y" }}</dd></div>
       <div><dt>Time</dt><dd>{{ schedule.start_time|time:"H:i" }}</dd></div>
       <div><dt>Seats left</dt><dd>{{ schedule.seats_remaining }} of {{ schedule.capacity }}</dd></div>
-      <div><dt>Price</dt><dd>USD {{ package.price }} per guest</dd></div>
     </dl>
     <p class="notice" style="margin-top:16px">No payment is needed to submit this request. Payment is arranged directly with the tour operator{% if site.payment_phone %} on <strong>{{ site.payment_phone }}</strong>{% endif %}.</p>
     <p class="notice" style="margin-top:12px">If the date fills up before you submit, we will tell you and you can choose another.</p>

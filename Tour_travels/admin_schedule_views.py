@@ -230,7 +230,7 @@ def _bulk_defaults(package, start):
         'start_date': start,
         'end_date': start + timedelta(days=SPAN_DAYS - 1),
         'weekdays': [str(day) for day in range(7)],
-        'start_times': ['09:00'],
+        'start_times': ['09:00', '17:00'],  # morning and evening sessions
         'capacity': 10,
         'is_open': True,
     }

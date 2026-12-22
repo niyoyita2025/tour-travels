@@ -291,7 +291,8 @@ class BookingTests(DataMixin, TestCase):
         self.client.force_login(self.user)
         page = self.client.get(booking.get_absolute_url())
         self.assertContains(page, 'Partially paid')
-        self.assertContains(page, 'Balance due')
+        self.assertNotContains(page, 'Balance due')  # amounts are agreed and shown only to the staff
+        self.assertContains(page, 'Payment status')
         self.assertNotContains(page, 'Record a payment received')
 
     def test_clients_cannot_change_payment_status(self):
@@ -327,7 +328,7 @@ class BookingTests(DataMixin, TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse('dashboard'))
         self.assertEqual(response.context['total_bookings'], 2)
-        self.assertEqual(response.context['total_spent'], Decimal('35.00'))
+        self.assertNotContains(response, 'Confirmed spend')  # no amounts for clients
 
 
 class ReviewTests(DataMixin, TestCase):
@@ -407,18 +408,16 @@ class PublicPageTests(DataMixin, TestCase):
         self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 200)
         self.assertEqual(self.client.get(self.destination.get_absolute_url()).status_code, 200)
 
-    def test_package_search_and_price_filter(self):
+    def test_package_search(self):
         TourPackage.objects.create(title='Luxury Safari', summary='Expensive', description='d', price=Decimal('500'))
-        response = self.client.get(reverse('packages'), {'max_price': '100'})
-        titles = [p.title for p in response.context['page'].object_list]
-        self.assertEqual(titles, ['Kigali Highlights'])
-
         response = self.client.get(reverse('packages'), {'q': 'safari'})
         self.assertEqual([p.title for p in response.context['page'].object_list], ['Luxury Safari'])
 
-    def test_invalid_price_range_is_reported(self):
-        response = self.client.get(reverse('packages'), {'min_price': '100', 'max_price': '10'})
-        self.assertContains(response, 'Minimum price cannot be higher')
+    def test_price_filters_are_gone(self):
+        # Prices are agreed with the host, so the website no longer filters or sorts by price.
+        response = self.client.get(reverse('packages'), {'max_price': '100'})
+        self.assertNotContains(response, 'Max price')
+        self.assertEqual(response.status_code, 200)
 
     def test_inactive_package_is_hidden(self):
         self.package.is_active = False
@@ -921,7 +920,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         url = f"{reverse('book_package', args=[self.package.slug])}?schedule={schedule.pk}"
         return url + (f'&guests={guests}' if guests else '')
 
-    def post_booking(self, schedule, guests=1):
+    def post_booking(self, schedule, guests=2):  # every tour takes at least 2 guests
         return self.client.post(reverse('book_package', args=[self.package.slug]),
                                 self.booking_form_data(schedule=schedule.pk, guests=guests))
 
@@ -1408,7 +1407,9 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
             'destinations': [self.destination.pk], 'summary': 'New summary', 'description': 'Desc',
             'highlights': '', 'price': '40.00', 'duration_days': 1, 'max_guests': 4, 'is_active': 'on'})
         self.assertContains(self.client.get(reverse('packages')), 'Kigali Highlights Deluxe')
-        self.assertContains(self.client.get(self.package.get_absolute_url()), 'USD 40.00')
+        page = self.client.get(self.package.get_absolute_url())
+        self.assertNotContains(page, 'USD 40.00')  # prices are not shown to visitors
+        self.assertContains(page, 'Price on request')
 
     def test_booking_shows_on_client_and_admin_dashboards(self):
         booking = self.make_booking(user=self.user, status=Booking.Status.PENDING)

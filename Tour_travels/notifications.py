@@ -52,13 +52,16 @@ def _staff_email(subject, title, paragraphs, details=(), link=''):
                            button_url=absolute(link) if link else '', button_text='Open in the dashboard'))
 
 
-def _booking_details(booking):
+def _booking_details(booking, *, with_total=False):
+    """Booking rows for an email. Prices are agreed with the client, so only the staff alerts carry the total."""
     rows = [('Reference', booking.reference), ('Tour', booking.package.title),
             ('Date', f'{booking.travel_date:%A %d %B %Y}')]
     if booking.schedule_id:
         rows.append(('Starts at', f'{booking.schedule.start_time:%H:%M}'))
-    rows += [('Guests', booking.guests), ('Total', f'USD {booking.total_price}'),
-             ('Status', booking.get_status_display())]
+    rows.append(('Guests', booking.guests))
+    if with_total:
+        rows.append(('Total', f'USD {booking.total_price}'))
+    rows.append(('Status', booking.get_status_display()))
     if booking.package.start_location:
         rows.append(('Meeting point', booking.package.start_location))
     return rows
@@ -114,7 +117,7 @@ def booking_received(booking):
          'status is shown on your booking page.'])
     _staff_email(f'New booking {booking.reference}', 'New booking request',
                  [f'{booking.full_name} ({booking.email}, {booking.phone}) sent a booking request.'],
-                 _booking_details(booking), f'/manage/bookings/?q={booking.reference}')
+                 _booking_details(booking, with_total=True), f'/manage/bookings/?q={booking.reference}')
     notify_user(booking.user, 'Booking request received',
                 f'Reference {booking.reference} for {booking.package.title} is pending confirmation.',
                 booking.get_absolute_url())
@@ -149,8 +152,8 @@ def booking_cancelled_by_customer(booking):
                    ['You cancelled this booking. The seats have been released.'],
                    closing='You are welcome to book again at any time.')
     _staff_email(f'Booking {booking.reference} cancelled by customer', 'A customer cancelled a booking',
-                 [f'{booking.full_name} cancelled booking {booking.reference}.'], _booking_details(booking),
-                 f'/manage/bookings/?q={booking.reference}')
+                 [f'{booking.full_name} cancelled booking {booking.reference}.'],
+                 _booking_details(booking, with_total=True), f'/manage/bookings/?q={booking.reference}')
     notify_admins('Booking cancelled by customer', f'{booking.reference} ({booking.package.title}).',
                   f'/manage/bookings/?q={booking.reference}')
     log_activity(booking.user, 'booking.cancelled_by_customer', f'{booking.reference}: {booking.package.title}')
@@ -208,9 +211,9 @@ def payment_status_changed(booking, actor=None):
     elif booking.payment_status == booking.PaymentStatus.PAID:
         text = 'Your booking is fully paid. Thank you.'
     elif booking.payment_status == booking.PaymentStatus.PARTIAL:
-        text = f'We have recorded part of your payment. The balance due is USD {booking.balance_due}.'
+        text = 'We have recorded part of your payment. Contact us to confirm the balance still due.'
     else:
-        text = f'Your booking is currently unpaid. The balance due is USD {booking.balance_due}.'
+        text = 'Your booking is currently unpaid. Contact us to confirm the amount and how to pay.'
     _booking_email(booking, 'payment_status', f'Payment status for booking {booking.reference}: {status}',
                    f'Payment status: {status}',
                    [text, 'Payment is arranged directly with us. Contact us if you have questions.'])
