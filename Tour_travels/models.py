@@ -340,8 +340,8 @@ class TourSchedule(models.Model):
     date = models.DateField()
     start_time = models.TimeField(default=time(9, 0))
     capacity = models.PositiveSmallIntegerField(
-        default=10, validators=[MinValueValidator(1)],
-        help_text='Maximum number of clients (guests) for this date and time.')
+        default=2, validators=[MinValueValidator(1)],
+        help_text='Maximum number of clients (guests) for this date and time. Every session seats at least 2.')
     seats_booked = models.PositiveSmallIntegerField(
         default=0, editable=False,
         help_text='Seats held by pending and confirmed bookings. Maintained automatically.')

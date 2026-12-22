@@ -567,10 +567,11 @@ class TourScheduleBulkForm(StyledFormMixin, forms.Form):
     end_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}), label='To')
     weekdays = forms.MultipleChoiceField(choices=WEEKDAY_CHOICES, widget=forms.CheckboxSelectMultiple,
                                          label='Days of the week')
-    start_times = forms.MultipleChoiceField(choices=START_TIME_CHOICES, initial=['09:00'],
+    start_times = forms.MultipleChoiceField(choices=START_TIME_CHOICES, initial=['09:00', '17:00'],
                                             widget=forms.CheckboxSelectMultiple, label='Start times')
-    capacity = forms.IntegerField(min_value=1, max_value=500, initial=10, label='Seats per date',
-                                  help_text='The most guests for each date and start time.')
+    capacity = forms.IntegerField(min_value=2, max_value=500, initial=2, label='Seats per session',
+                                  help_text='The most guests for each date and start time. '
+                                            'Every session seats at least 2.')
     is_open = forms.BooleanField(required=False, initial=True, label='Open for booking straight away')
 
     def clean_start_times(self):

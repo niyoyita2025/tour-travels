@@ -117,6 +117,21 @@ class MorningEveningSessionTests(DataMixin, TestCase):
         self.assertEqual({s.start_time for s in sessions}, {time(9, 0), time(17, 0)})
         self.assertTrue(all(s.capacity >= 2 for s in sessions))
 
+    def test_the_upgrade_gives_each_morning_and_evening_session_two_seats(self):
+        migration = importlib.import_module('Tour_travels.migrations.0017_two_seats_per_session')
+        day = timezone.localdate() + timedelta(days=5)
+        TourSchedule.objects.filter(package=self.package).delete()
+        free = TourSchedule.objects.create(package=self.package, date=day, start_time=time(9, 0), capacity=8)
+        busy = TourSchedule.objects.create(package=self.package, date=day, start_time=time(17, 0), capacity=8)
+        TourSchedule.objects.filter(pk=busy.pk).update(seats_booked=3)
+
+        migration.two_seats_per_session(django_apps, None)
+
+        free.refresh_from_db()
+        busy.refresh_from_db()
+        self.assertEqual(free.capacity, 2)
+        self.assertEqual(busy.capacity, 3)  # keeps its 3 booked guests and is now full
+
     def test_the_upgrade_leaves_tours_with_an_automatic_timetable_alone(self):
         from .models import ScheduleRule
         migration = importlib.import_module(MIGRATION)
