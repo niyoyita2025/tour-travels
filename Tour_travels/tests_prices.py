@@ -14,7 +14,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Booking, TourPackage, TourSchedule
+from .models import Booking, SiteSettings, TourPackage, TourSchedule
 from .tests import DataMixin
 
 MIGRATION = 'Tour_travels.migrations.0016_morning_evening_sessions'
@@ -65,6 +65,21 @@ class PricesHiddenFromClientsTests(DataMixin, TestCase):
         client_mail = [m for m in mail.outbox if 'amina@example.com' in m.to]
         self.assertTrue(client_mail)
         for message in client_mail:
+            with self.subTest(subject=message.subject):
+                self.assertNotIn('USD', message.body)
+                self.assertNotIn('Total', message.body)
+
+    def test_staff_alert_emails_carry_no_price(self):
+        site = SiteSettings.load()
+        site.staff_notification_email = 'desk@example.com'
+        site.email_staff_on_booking = True
+        site.save()
+        self.client.force_login(self.user)
+        self.client.post(reverse('book_package', args=[self.package.slug]),
+                         self.booking_form_data(schedule=self.morning.pk, confirm='1'))
+        staff_mail = [m for m in mail.outbox if 'desk@example.com' in m.to]
+        self.assertTrue(staff_mail)
+        for message in staff_mail:
             with self.subTest(subject=message.subject):
                 self.assertNotIn('USD', message.body)
                 self.assertNotIn('Total', message.body)
