@@ -77,11 +77,38 @@ class AttractionPageTests(DataMixin, TestCase):
         self.assertContains(response, 'Also popular with travellers')
         self.assertNotContains(response, 'Hidden Place')
 
-    def test_the_review_form_is_offered_after_a_confirmed_booking(self):
+    def test_the_review_form_is_offered_once_the_visit_has_taken_place(self):
+        from datetime import timedelta
+        from django.utils import timezone
         self.client.force_login(self.user)
         self.assertNotContains(self.client.get(self.destination.get_absolute_url()), 'id="write-review"')
-        self.make_booking(status='confirmed')
+        self.make_booking(status='confirmed')  # still to come
+        self.assertNotContains(self.client.get(self.destination.get_absolute_url()), 'id="write-review"')
+        self.make_booking(status='confirmed', travel_date=timezone.localdate() - timedelta(days=1))
         self.assertContains(self.client.get(self.destination.get_absolute_url()), 'id="write-review"')
+
+    def test_all_reviews_can_be_searched_filtered_and_carry_titles(self):
+        from .models import Review
+        guest, other = self.user, self.other
+        Review.objects.create(destination=self.destination, user=guest, rating=5, title='Great guide',
+                              comment='The market walk was wonderful and the guide knew every stall.')
+        Review.objects.create(destination=self.destination, user=other, rating=2, title='Too busy',
+                              comment='The market was very crowded, but the guide was kind.')
+        url = self.destination.get_absolute_url()
+        page = self.client.get(url)
+        self.assertContains(page, 'All reviews (2)')
+        self.assertContains(page, 'About your guide')
+        self.assertContains(page, 'Great guide')
+        self.assertContains(page, 'Popular mentions')
+        self.assertIn('market', page.context['mentions'] + [w for m in page.context['mentions'] for w in m.split()])
+        listed = lambda response: response.content.decode().split('id="all-reviews"')[1]  # noqa: E731
+        found = listed(self.client.get(url, {'q': 'crowded'}))
+        self.assertIn('Too busy', found)
+        self.assertNotIn('knew every stall', found)
+        five = listed(self.client.get(url, {'stars': '5'}))
+        self.assertIn('knew every stall', five)
+        self.assertNotIn('very crowded', five)
+        self.assertEqual(self.client.get(url, {'stars': 'x', 'q': 'z' * 500}).status_code, 200)
 
     def test_staff_can_fill_hours_and_contact_in_the_form(self):
         self.client.force_login(self.staff)

@@ -2,7 +2,8 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
 from . import (
-    accounts_views, admin_schedule_views, admin_views, booking_views, client_views, content_views, manage_views,
+    accounts_views, admin_schedule_views, admin_views, booking_views, bulk_delete, client_views, content_views,
+    manage_views,
     profile_views, views, website_views,
 )
 
@@ -82,6 +83,7 @@ urlpatterns = [
     path('manage/inquiries/<int:pk>/resolve/', views.admin_inquiry_resolve, name='admin_inquiry_resolve'),
     path('manage/inquiries/<int:pk>/reopen/', admin_views.admin_inquiry_reopen, name='admin_inquiry_reopen'),
     path('manage/activity/', admin_views.admin_activity, name='admin_activity'),
+    path('delete/<str:kind>/', bulk_delete.bulk_delete, name='bulk_delete'),
     path('manage/broadcast/', admin_views.admin_broadcast, name='admin_broadcast'),
     path('manage/calendar/', admin_schedule_views.admin_calendar, name='admin_calendar'),
     path('manage/schedules/', admin_schedule_views.admin_schedules, name='admin_schedules'),

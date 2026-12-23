@@ -185,13 +185,17 @@ def booking_reminder(booking):
 def review_request(booking):
     """The visit has taken place: ask the guest to review it. Returns True when Gmail accepted the email."""
     destination = booking.destination
+    extras = list(booking.extra_places.all())
     review_url = destination.get_absolute_url() + '#write-review'
     sent = deliver(Message(
         kind='review_request', to=booking.email, subject=f'How was {destination.name}?',
         title='How was your visit?',
         paragraphs=[f'Dear {booking.full_name},',
                     f'Thank you for visiting {destination.name} with us. We would love to hear how it went.',
-                    'Your review helps other travellers choose where to go.'],
+                    'Your review helps other travellers choose where to go.']
+                   + ([f'You also visited {", ".join(p.name for p in extras)}. You can review '
+                       f'{"it" if len(extras) == 1 else "each of them"} on '
+                       f'{"its" if len(extras) == 1 else "their"} page on our website too.'] if extras else []),
         button_url=absolute(review_url), button_text='Write a review',
         closing='Thank you for your time.'))
     if sent:

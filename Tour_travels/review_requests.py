@@ -1,8 +1,11 @@
 """
-Review requests: once a visit has taken place, each guest who booked it is asked to review it.
+Reviews after a visit, all automatic.
 
-`send_due_review_requests()` looks at confirmed or completed bookings whose travel date has passed and that have
-not been asked about yet. A guest is asked once per place, even if they booked it more than once, and never if they
+`complete_finished_visits()` marks a confirmed booking as Completed once its visit has ended (start time plus its
+length). No email is sent for this.
+
+`send_due_review_requests()` asks the guest to review the place as soon as the visit has ended: confirmed or
+completed bookings that have not been asked about yet. A guest is asked once per place, even if they booked it more than once, and never if they
 have already reviewed it. The request is an in-app notification plus an email with a link to the review form.
 It runs from:
 
@@ -24,6 +27,29 @@ BATCH = 25  # at most this many emails per run, so a visit is never held up for 
 LOOKBACK_DAYS = 14
 
 
+def visit_end(booking):
+    from datetime import datetime, time
+    start = booking.schedule.start_time if booking.schedule_id else time(9, 0)
+    begins = timezone.make_aware(datetime.combine(booking.travel_date, start))
+    return begins + timedelta(hours=booking.duration_hours or 1)
+
+
+def complete_finished_visits(now=None):
+    """Confirmed visits that have ended become Completed. Returns how many changed."""
+    from .models import Booking
+
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    finished = [b.pk for b in (Booking.objects
+                               .filter(status=Booking.Status.CONFIRMED, travel_date__lte=today)
+                               .select_related('schedule'))
+                if visit_end(b) <= now]
+    if not finished:
+        return 0
+    # Only rows still confirmed change, so a booking staff cancel at the same moment stays cancelled.
+    return Booking.objects.filter(pk__in=finished, status=Booking.Status.CONFIRMED).update(status=Booking.Status.COMPLETED)
+
+
 def send_due_review_requests(now=None):
     """Send the review requests that are due. Returns how many emails Gmail accepted."""
     from . import notifications
@@ -36,14 +62,16 @@ def send_due_review_requests(now=None):
     candidates = (Booking.objects
                   .filter(status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED],
                           review_requested_at__isnull=True,
-                          travel_date__lt=today,
+                          travel_date__lte=today,
                           travel_date__gte=today - timedelta(days=LOOKBACK_DAYS))
-                  .select_related('destination', 'user')
+                  .select_related('destination', 'user', 'schedule')
                   .order_by('travel_date', 'pk'))
     sent = 0
     for booking in candidates[:BATCH * 4]:
         if sent >= BATCH:
             break
+        if visit_end(booking) > now:
+            continue  # the visit has not finished yet
         with transaction.atomic():
             # Claim the booking first, so two runs at once never ask the same guest twice.
             claimed = Booking.objects.filter(pk=booking.pk, review_requested_at__isnull=True).update(review_requested_at=now)

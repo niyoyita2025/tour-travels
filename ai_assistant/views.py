@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.core.cache import cache
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -94,6 +95,7 @@ def reports_page(request):
         return redirect('ai_report_detail', pk=report.pk)
     return render(request, 'ai_assistant/reports.html', {
         'reports': AnalyticsReport.objects.select_related('created_by')[:40],
+        'reports_total': AnalyticsReport.objects.count(),
         'periods': period_reports.PERIODS, 'today': timezone.localdate(),
     })
 
@@ -101,7 +103,14 @@ def reports_page(request):
 @staff_required
 def report_detail(request, pk):
     report = get_object_or_404(AnalyticsReport, pk=pk)
-    return render(request, 'ai_assistant/report_detail.html', {'report': report, 'data': report.data or {}})
+    return render(request, 'ai_assistant/report_detail.html', {
+        'report': report, 'data': report.data or {},
+        'qr': exports.qr_svg(_report_url(request, report)), 'report_url': _report_url(request, report),
+    })
+
+
+def _report_url(request, report):
+    return request.build_absolute_uri(reverse('ai_report_detail', args=[report.pk]))
 
 
 @staff_required
@@ -109,12 +118,15 @@ def report_export(request, pk, kind):
     report = get_object_or_404(AnalyticsReport, pk=pk)
     if kind not in ('xlsx', 'pdf'):
         raise Http404('Reports download as pdf or xlsx.')
+    url = _report_url(request, report)
     if kind == 'xlsx':
-        content = exports.to_xlsx(report)
+        content = exports.to_xlsx(report, url)
         mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     else:
         from Tour_travels.models import SiteSettings
-        content = exports.to_pdf(report, SiteSettings.load().site_name or 'Explore Rwanda')
+        site = SiteSettings.load()
+        contact = ' · '.join(x for x in (site.contact_phone, site.contact_email) if x)
+        content = exports.to_pdf(report, site.site_name or 'Explore Rwanda', url, contact)
         mime = 'application/pdf'
     response = HttpResponse(content, content_type=mime)
     response['Content-Disposition'] = f'attachment; filename="{exports.filename(report, kind)}"'

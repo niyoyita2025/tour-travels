@@ -35,7 +35,8 @@ def notifications_list(request):
     unread = items.filter(is_read=False).count()
     if show == 'unread':
         items = items.filter(is_read=False)
-    context = {'page': _paginate(request, items), 'unread': unread, 'total': total, 'show': show}
+    context = {'page': _paginate(request, items), 'unread': unread, 'total': total, 'show': show,
+               'bulk_filters': [['show', show]]}
     if is_admin_user(request.user):
         context['broadcast_form'] = BroadcastForm()
         context['client_count'] = get_user_model().objects.filter(is_staff=False, is_active=True).count()

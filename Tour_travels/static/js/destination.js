@@ -94,20 +94,38 @@
     }
   }
 
-  // Long descriptions: show five lines, then "Read more".
-  var text = document.querySelector('[data-clamp]');
-  var more = document.querySelector('[data-more]');
-  if (text && more) {
+  // Long texts (the description and each review): show a few lines, then "Read more".
+  Array.prototype.forEach.call(document.querySelectorAll('[data-clamp]'), function (text) {
+    var more = text.nextElementSibling;
+    if (!more || !more.hasAttribute('data-more')) return;
+    var label = more.textContent;
     text.classList.add('is-clamped');
     if (text.scrollHeight > text.clientHeight + 4) {
       more.hidden = false;
       more.addEventListener('click', function () {
-        var open = text.classList.toggle('is-clamped');
-        more.textContent = open ? 'Read more' : 'Read less';
+        var closed = text.classList.toggle('is-clamped');
+        more.textContent = closed ? label : 'Read less';
       });
     } else {
       text.classList.remove('is-clamped');
     }
+  });
+
+  // "About your guide": the arrows scroll the row of review cards.
+  var rail = document.querySelector('[data-rail]');
+  if (rail) {
+    var prev = document.querySelector('[data-rail-prev]');
+    var next = document.querySelector('[data-rail-next]');
+    var step = function () { return Math.max(rail.clientWidth * 0.8, 240); };
+    var update = function () {
+      prev.hidden = rail.scrollLeft < 8;
+      next.hidden = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 8;
+    };
+    prev.addEventListener('click', function () { rail.scrollBy({ left: -step(), behavior: 'smooth' }); });
+    next.addEventListener('click', function () { rail.scrollBy({ left: step(), behavior: 'smooth' }); });
+    rail.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
   }
 
   // Save: remembered in this browser only.

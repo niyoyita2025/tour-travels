@@ -256,7 +256,10 @@ class ReviewTests(DataMixin, TestCase):
         self.assertFalse(Review.objects.exists())
 
     def test_review_after_confirmed_booking_and_only_once(self):
-        self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
+        from datetime import timedelta
+        from django.utils import timezone
+        self.make_booking(user=self.user, status=Booking.Status.CONFIRMED,
+                          travel_date=timezone.localdate() - timedelta(days=1))
         self.client.force_login(self.user)
         self.post_review(rating=5)
         self.post_review(rating=1)
@@ -265,7 +268,10 @@ class ReviewTests(DataMixin, TestCase):
         self.assertEqual(self.destination.average_rating, 5.0)
 
     def test_review_rating_must_be_valid(self):
-        self.make_booking(user=self.user, status=Booking.Status.COMPLETED)
+        from datetime import timedelta
+        from django.utils import timezone
+        self.make_booking(user=self.user, status=Booking.Status.COMPLETED,
+                          travel_date=timezone.localdate() - timedelta(days=1))
         self.client.force_login(self.user)
         self.post_review(rating=9)
         self.assertFalse(Review.objects.exists())

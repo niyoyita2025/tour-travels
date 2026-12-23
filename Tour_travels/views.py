@@ -1,3 +1,4 @@
+from urllib.parse import quote
 from functools import wraps
 
 from django.contrib import messages
@@ -15,13 +16,13 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import notifications, scheduling
+from . import notifications, review_insights, scheduling
 from .forms import (
     BookingStatusForm, InquiryForm, ReviewForm,
 )
 from .models import (
     FAQ, MAX_EXTRA_PLACES, VISIT_HOURS, AboutSection, ActivityLog, Booking, ContactDetail, CultureItem, Destination,
-    Inquiry, Review, Testimonial,
+    Inquiry, Review, SiteSettings, Testimonial,
 )
 from .bookings import BookingUnavailable, expire_stale_holds, set_booking_status
 from .calendar_service import booking_months, booking_statistics, hours_by_day
@@ -127,14 +128,21 @@ def _published_or_preview(request, model, queryset=None, **lookup):
     return obj
 
 
+def visited(user, destination):
+    """True once the guest's confirmed visit that included this place (as the main place or an extra) has begun."""
+    return Booking.objects.filter(
+        Q(destination=destination) | Q(extra_places=destination), user=user,
+        status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED],
+        travel_date__lte=timezone.localdate()).exists()
+
+
 def _own_visits(request, destination):
     """What the signed-in guest can see about their own visits here: open bookings and whether to offer a review."""
     if not request.user.is_authenticated:
         return {'my_bookings': [], 'can_review': False, 'user_has_reviewed': False, 'review_form': None}
     mine = request.user.bookings.filter(destination=destination)
     reviewed = destination.reviews.filter(user=request.user).exists()
-    can_review = not reviewed and mine.filter(
-        status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED]).exists()
+    can_review = not reviewed and visited(request.user, destination)
     return {
         'my_bookings': (mine.filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED]).prefetch_related('extra_places')
                         .select_related('schedule').order_by('travel_date')),
@@ -164,8 +172,23 @@ def destination_detail(request, slug):
     sort = request.GET.get('sort', 'recent')
     if sort not in REVIEW_SORTS:
         sort = 'recent'
-    page = Paginator(reviews.order_by(REVIEW_SORTS[sort], '-created_at'), 10).get_page(request.GET.get('page'))
+    # "All reviews": search, star filters and sorting, all from the address so every view can be linked to.
+    review_query = request.GET.get('q', '').strip()[:80]
+    stars = sorted({int(s) for s in request.GET.getlist('stars') if s in {'1', '2', '3', '4', '5'}}, reverse=True)
+    shown = reviews
+    if review_query:
+        shown = shown.filter(Q(comment__icontains=review_query) | Q(title__icontains=review_query))
+    if stars:
+        shown = shown.filter(rating__in=stars)
+    page = Paginator(shown.select_related('user__profile').order_by(REVIEW_SORTS[sort], '-created_at'), 10) \
+        .get_page(request.GET.get('page'))
+    page.object_list = review_insights.attach_details(page.object_list)
     highlights = list(reviews.filter(rating__gte=4).order_by('-rating', '-created_at')[:3])
+    # "About your guide": the newest reviews from every place, after the guide's own card.
+    carousel = review_insights.attach_details(
+        Review.objects.filter(is_published=True, destination__is_active=True)
+        .select_related('user__profile', 'destination').order_by('-created_at')[:12])
+    filter_query = '&'.join([f'q={quote(review_query)}'] * bool(review_query) + [f'stars={s}' for s in stars])
 
     others = Destination.objects.filter(is_active=True).exclude(pk=destination.pk)
     area = destination.location.split(',')[-1].strip() or destination.location
@@ -188,6 +211,15 @@ def destination_detail(request, slug):
         'review_average': average,
         'breakdown': breakdown,
         'highlights': highlights,
+        'review_query': review_query,
+        'review_stars': stars,
+        'review_filter_query': filter_query,
+        'review_shown': page.paginator.count,
+        'mentions': review_insights.popular_mentions(
+            [f'{t}. {c}' for t, c in reviews.values_list('title', 'comment')[:300]]),
+        'guide': review_insights.guide_card(SiteSettings.load()),
+        'carousel': carousel,
+        'all_reviews_total': Review.objects.filter(is_published=True, destination__is_active=True).count(),
         'nearby': nearby,
         'popular': popular,
         'questions': [f'How long is a visit to {destination.name}?',
@@ -302,10 +334,8 @@ def cancel_booking(request, reference):
 @require_POST
 def review_create(request, slug):
     destination = get_object_or_404(Destination, slug=slug, is_active=True)
-    eligible = destination.bookings.filter(
-        user=request.user, status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED]).exists()
-    if not eligible:
-        messages.error(request, 'You can review a place after a confirmed booking for it.')
+    if not visited(request.user, destination):
+        messages.error(request, 'You can review a place once you have visited it with us.')
         return redirect('destination_detail', slug=slug)
     if destination.reviews.filter(user=request.user).exists():
         messages.info(request, 'You have already reviewed this place.')
@@ -327,7 +357,7 @@ def review_create(request, slug):
 @staff_required
 def admin_dashboard(request):
     expire_stale_holds()
-    bookings = Booking.objects.select_related('destination', 'user').prefetch_related('extra_places')
+    bookings = Booking.objects.select_related('destination', 'user__profile').prefetch_related('extra_places')
     context = {
         'booking_count': bookings.count(),
         'pending_bookings': bookings.filter(status=Booking.Status.PENDING).count(),

@@ -309,8 +309,10 @@ class ReviewForm(StyledFormMixin, forms.ModelForm):
 
     class Meta:
         model = Review
-        fields = ('rating', 'comment')
-        widgets = {'comment': forms.Textarea(attrs={'rows': 4})}
+        fields = ('rating', 'title', 'comment')
+        labels = {'title': 'Title of your review', 'comment': 'Your review'}
+        widgets = {'comment': forms.Textarea(attrs={'rows': 5}),
+                   'title': forms.TextInput(attrs={'placeholder': 'Sum up your visit in a few words'})}
 
 
 class InquiryForm(StyledFormMixin, forms.ModelForm):

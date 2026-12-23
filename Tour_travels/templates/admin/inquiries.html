@@ -1,4 +1,5 @@
 {% extends 'layouts/admin.html' %}
+{% load static %}
 {% block title %}Contact messages{% endblock %}
 
 {% block dash %}
@@ -17,11 +18,13 @@
 </nav>
 
 {% if page.object_list %}
+  {% include '_bulk_bar.html' with kind='messages' total=page.paginator.count noun='messages' filters=bulk_filters %}
   <div class="rec-list">
-    {% for inquiry in page %}{% include 'admin/_message_record.html' %}{% endfor %}
+    {% for inquiry in page %}{% include 'admin/_message_record.html' with bulk=True %}{% endfor %}
   </div>
   {% include '_pagination.html' %}
 {% else %}
   <div class="empty">{% if state == 'open' %}No messages are waiting for a reply. 🎉{% else %}No messages in this list.{% endif %}</div>
 {% endif %}
+<script src="{% static 'js/bulk.js' %}" defer></script>
 {% endblock %}

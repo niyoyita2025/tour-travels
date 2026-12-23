@@ -422,6 +422,15 @@ class Booking(models.Model):
         return start, start + self.duration_hours * 60
 
     @property
+    def ends_at(self):
+        """When the visit ends, as "HH:MM", or '' without a time slot."""
+        window = self.window_minutes
+        if not window:
+            return ''
+        end = window[1] % (24 * 60)
+        return f'{end // 60:02d}:{end % 60:02d}'
+
+    @property
     def holds_seats(self):
         return self.schedule_id is not None and self.status in HOLDING_STATUSES
 
@@ -450,6 +459,7 @@ class Review(Publishable):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reviews')
     rating = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)])
+    title = models.CharField(max_length=120, blank=True, help_text='A short headline, e.g. "Great walk with our guide".')
     comment = models.TextField(max_length=1000)
     is_published = models.BooleanField(default=True, help_text='Untick to hide this review from the website.')
     created_at = models.DateTimeField(auto_now_add=True)

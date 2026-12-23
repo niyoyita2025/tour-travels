@@ -129,6 +129,7 @@ def email_center(request):
         'gmail': gmail_status(),
         'page': page,
         'status_filter': status_filter,
+        'bulk_filters': [['status', status_filter]],
         'failed_count': EmailLog.objects.filter(status=EmailLog.Status.FAILED).count(),
         'sent_count': EmailLog.objects.filter(status=EmailLog.Status.SENT).count(),
     })

@@ -1,4 +1,5 @@
 {% extends layout %}
+{% load static %}
 {% block title %}Notifications{% endblock %}
 
 {% block dash %}
@@ -44,10 +45,13 @@
   <a class="adm-tab{% if show == 'unread' %} is-active{% endif %}{% if unread %} is-attention{% endif %}" href="?show=unread">Unread <span class="adm-count">{{ unread }}</span></a>
 </nav>
 
+{% if show == 'unread' %}{% include '_bulk_bar.html' with kind='notifications' total=unread noun='notifications' filters=bulk_filters %}{% else %}{% include '_bulk_bar.html' with kind='notifications' total=total noun='notifications' filters=bulk_filters %}{% endif %}
+
 <div class="panel adm-inbox">
   {% for item in page %}
     {% with t=item.title|lower %}
-    <div class="adm-notif{% if not item.is_read %} is-unread{% endif %}">
+    <div class="adm-notif has-tick{% if not item.is_read %} is-unread{% endif %}" data-bulk-row>
+      {% include '_bulk_row.html' with label=item.title %}
       <span class="adm-notif-icon" aria-hidden="true">{% if 'cancel' in t %}✕{% elif 'message' in t or 'enquiry' in t or 'inquiry' in t %}✉{% elif 'review' in t %}★{% elif 'booking' in t or 'request' in t %}📅{% else %}🔔{% endif %}</span>
       <div class="adm-notif-body">
         <div class="adm-notif-top">
@@ -57,10 +61,13 @@
         </div>
         {% if item.message %}<p>{{ item.message|linebreaksbr }}</p>{% endif %}
       </div>
-      <form class="inline-form" method="post" action="{% url 'notification_read' item.pk %}">
-        {% csrf_token %}
-        <button class="btn {% if item.link %}btn-dark{% else %}btn-light{% endif %} btn-sm" type="submit">{% if item.link %}Open{% else %}Mark as read{% endif %}</button>
-      </form>
+      <div class="adm-notif-actions">
+        <form class="inline-form" method="post" action="{% url 'notification_read' item.pk %}">
+          {% csrf_token %}
+          <button class="btn {% if item.link %}btn-dark{% else %}btn-light{% endif %} btn-sm" type="submit">{% if item.link %}Open{% else %}Mark as read{% endif %}</button>
+        </form>
+        {% include '_delete_one.html' with kind='notifications' label='this notification' filters=bulk_filters %}
+      </div>
     </div>
     {% endwith %}
   {% empty %}
@@ -90,4 +97,5 @@
   })();
 </script>
 {% endif %}
+<script src="{% static 'js/bulk.js' %}" defer></script>
 {% endblock %}

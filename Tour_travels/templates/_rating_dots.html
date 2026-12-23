@@ -1,0 +1,1 @@
+{% comment %}A rating as five round dots, filled up to the rating. Usage: {% include '_rating_dots.html' with value=4 %}{% endcomment %}<span class="rdots" role="img" aria-label="{{ value }} out of 5">{% for i in "12345" %}<i class="{% if forloop.counter <= value %}on{% elif forloop.counter|add:'-1' < value %}half{% endif %}"></i>{% endfor %}</span>

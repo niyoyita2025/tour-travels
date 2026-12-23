@@ -284,8 +284,11 @@ class BookingAnalyticsTests(DataMixin, TestCase):
                 from openpyxl import load_workbook
                 book = load_workbook(BytesIO(xlsx.content))
                 self.assertIn('Visits', book.sheetnames)
-                self.assertEqual(book['Visits']['A2'].value, booking.reference)
+                self.assertEqual(book['Visits']['A5'].value, 'Reference')
+                self.assertEqual(book['Visits']['A6'].value, booking.reference)
                 self.assertNotIn(b'private@example.com', xlsx.content + pdf.content)
+                page = self.client.get(reverse('ai_report_detail', args=[report.pk]))
+                self.assertContains(page, '<svg')  # the QR code that opens the report on a phone
         week = AnalyticsReport.objects.get(data__period='week')
         self.assertEqual(len(week.data['days']), 7)
         start = timezone.datetime.fromisoformat(week.data['start']).date()

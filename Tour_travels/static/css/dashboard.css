@@ -321,3 +321,41 @@ html[data-theme="dark"] .rec-chips li { background: #1b2924; border-color: #2a3d
 html[data-theme="dark"] .rec-chip-place, html[data-theme="dark"] .rec-hold { background: #3a3012 !important; border-color: #6b5a25 !important; color: #f5deaa; }
 html[data-theme="dark"] .rec-note, html[data-theme="dark"] .rec-bubble { background: #1b2924; color: #dbe6e0; }
 html[data-theme="dark"] .rec-ref { background: #173d2c; color: #b8ecd0; }
+
+/* ---------- delete tools above lists (templates/_bulk_bar.html) ---------- */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: white; border: 1px solid var(--line);
+  border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; position: sticky; top: 72px; z-index: 6; }
+.bulk-all, .bulk-n label { font-size: .88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.bulk-n { display: inline-flex; align-items: center; gap: 8px; }
+.bulk-n .input { width: 80px; padding: 6px 10px; }
+.bulk-count { font-size: .85rem; color: var(--muted); }
+.bulk-actions { margin-left: auto; display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.bulk-bar input[type="checkbox"], .bulk-tick input { width: 18px; height: 18px; accent-color: #1f8a5b; cursor: pointer; }
+.bulk-tick { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 4px; }
+.bulk-one { margin: 0; }
+.bulk-del { padding: 4px 10px; }
+.bulk-del:hover { background: #fbe4e1; color: #8e2a1f; }
+.is-picked { outline: 2px solid #1f8a5b; outline-offset: -2px; background: #f1faf4 !important; }
+.rec .bulk-tick { position: absolute; top: 10px; right: 10px; }
+.adm-notif.has-tick { grid-template-columns: auto 38px 1fr auto; align-items: center; }
+.adm-notif-actions { display: inline-flex; gap: 6px; align-items: center; }
+@media (max-width: 700px) {
+  .adm-notif.has-tick { grid-template-columns: auto 1fr; }
+  .adm-notif.has-tick .adm-notif-icon { display: none; }
+  .adm-notif.has-tick .adm-notif-actions { grid-column: 2; }
+}
+@media (max-width: 640px) { .bulk-actions { margin-left: 0; } .bulk-bar { position: static; } }
+html[data-theme="dark"] .bulk-bar { background: #14201b; border-color: #24332c; }
+html[data-theme="dark"] .is-picked { background: #173d2c !important; }
+
+/* All booking details inside a booking record */
+.rec-details { border: 1px solid var(--line); border-radius: 12px; background: #fbfcfa; }
+.rec-details summary { cursor: pointer; padding: 8px 12px; font-weight: 700; font-size: .88rem; color: var(--forest); }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0; margin: 0; border-top: 1px solid var(--line); }
+.rec-grid > div { padding: 8px 12px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 0; }
+.rec-grid dt { font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rec-grid dd { margin: 2px 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+.rec-grid dd small { display: block; color: var(--muted); font-size: .78rem; }
+.rec-grid .rec-grid-wide { grid-column: 1 / -1; }
+html[data-theme="dark"] .rec-details { background: #101b17; border-color: #2a3d35; }
+html[data-theme="dark"] .rec-details summary { color: #8fd3b0; }

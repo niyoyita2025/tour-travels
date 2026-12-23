@@ -91,3 +91,6 @@ html[data-theme="dark"] .rpt-kpi strong, html[data-theme="dark"] .rpt-item-title
 html[data-theme="dark"] .rpt-periods legend, html[data-theme="dark"] .rpt-date label { color: #e8f3ec; }
 html[data-theme="dark"] .rpt-mini li, html[data-theme="dark"] .rpt-meter { background: #1b2924; }
 html[data-theme="dark"] .rpt-ai { background: #1b2924; }
+.rpt-qr { margin: 0; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 6px 6px 2px; text-align: center; }
+.rpt-qr svg { display: block; width: 92px; height: 92px; }
+.rpt-qr figcaption { font-size: .7rem; color: #5b6b63; }

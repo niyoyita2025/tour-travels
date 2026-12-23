@@ -9,6 +9,7 @@
     <p class="adm-lead">Created {{ report.created_at|date:"j M Y, H:i" }}{% if report.created_by %} by {{ report.created_by.first_name|default:report.created_by.username }}{% endif %}{% if data.previous_label %} · compared with {{ data.previous_label }}{% endif %}</p>
   </div>
   <div class="rpt-downloads">
+    <figure class="rpt-qr" title="Scan to open this report on a phone">{{ qr|safe }}<figcaption>Scan to open</figcaption></figure>
     <a class="btn btn-dark" href="{% url 'ai_report_export' report.pk 'pdf' %}">⬇ PDF</a>
     <a class="btn btn-primary" href="{% url 'ai_report_export' report.pk 'xlsx' %}">⬇ Excel</a>
     <form method="post" action="{% url 'ai_report_delete' report.pk %}" onsubmit="return confirm('Delete this report?');">{% csrf_token %}<button class="btn btn-light" type="submit">Delete</button></form>

@@ -1,0 +1,27 @@
+{% comment %}
+  Tools to delete from a list: tick items (or "Select all"), or type a number to take the newest ones, then delete.
+  Pass kind (see bulk_delete.LISTS), total (how many the list shows across all its pages) and noun (e.g. "messages").
+  The list's current filter is sent along with `filters` (a list of [name, value]), so "Delete all" only removes
+  what the list shows. Each row's tick box uses form="bulk-form".
+{% endcomment %}
+{% if total %}
+<form id="bulk-form" class="bulk-bar" method="post" action="{% url 'bulk_delete' kind %}" data-bulk
+      data-noun="{{ noun }}" data-total="{{ total }}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  {% for name, value in filters %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <input type="hidden" name="first" value="" data-bulk-first-value>
+  <label class="bulk-all"><input type="checkbox" data-bulk-all> Select all on this page</label>
+  <span class="bulk-n">
+    <label for="bulk-n-{{ kind }}">or the newest</label>
+    <input class="input" id="bulk-n-{{ kind }}" type="number" min="1" max="{{ total }}" inputmode="numeric" placeholder="0" data-bulk-n>
+    <button class="btn btn-light btn-sm" type="button" data-bulk-take>Select</button>
+  </span>
+  <span class="bulk-count" data-bulk-count aria-live="polite">0 selected</span>
+  <span class="bulk-actions">
+    <button class="btn btn-danger btn-sm" type="submit" name="scope" value="selected" data-bulk-delete disabled>🗑 Delete selected</button>
+    <button class="btn btn-light btn-sm" type="submit" name="scope" value="all"
+            onclick="return confirm('Delete all {{ total }} {{ noun }} in this list? This cannot be undone.');">Delete all ({{ total }})</button>
+  </span>
+</form>
+{% endif %}

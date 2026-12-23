@@ -1,4 +1,5 @@
 {% extends 'layouts/admin.html' %}
+{% load static %}
 {% block title %}Email centre{% endblock %}
 
 {% block dash %}
@@ -70,19 +71,22 @@
       <a class="btn btn-sm {% if status_filter == 'failed' %}btn-dark{% else %}btn-light{% endif %}" href="?status=failed">Failed</a>
     </div>
   </div>
-  <div class="table-wrap" style="margin-top:12px"><table>
-    <thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Result</th></tr></thead>
+  <div style="margin-top:12px">{% include '_bulk_bar.html' with kind='emails' total=page.paginator.count noun='email log entries' filters=bulk_filters %}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th style="width:34px"><span class="sr-only">Select</span></th><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Result</th><th style="width:44px"><span class="sr-only">Delete</span></th></tr></thead>
     <tbody>
       {% for log in page %}
-        <tr>
+        <tr data-bulk-row>
+          <td>{% include '_bulk_row.html' with item=log label='this entry' %}</td>
           <td>{{ log.created_at|date:"j M Y H:i" }}</td>
           <td>{{ log.kind }}</td>
           <td>{{ log.recipient }}</td>
           <td>{{ log.subject }}</td>
           <td>{% if log.status == 'sent' %}<span class="status confirmed">Accepted by Gmail</span>{% else %}<span class="status cancelled">Failed</span><br><small>{{ log.error }}</small>{% endif %}</td>
+          <td>{% include '_delete_one.html' with kind='emails' item=log label='this entry' filters=bulk_filters %}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="5" style="color:var(--muted)">No emails recorded yet.</td></tr>
+        <tr><td colspan="7" style="color:var(--muted)">No emails recorded yet.</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
@@ -94,4 +98,5 @@
     </p>
   {% endif %}
 </section>
+<script src="{% static 'js/bulk.js' %}" defer></script>
 {% endblock %}

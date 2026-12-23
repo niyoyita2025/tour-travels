@@ -37,7 +37,7 @@ def _paginate(request, queryset, per_page=20):
 def admin_bookings(request):
     """Every booking, filtered by status tab, by when (upcoming, today, past) and by a search."""
     today = timezone.localdate()
-    bookings = Booking.objects.select_related('destination', 'user', 'schedule').prefetch_related('extra_places')
+    bookings = Booking.objects.select_related('destination', 'user__profile', 'schedule').prefetch_related('extra_places')
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
     when = request.GET.get('when', '')
@@ -213,6 +213,7 @@ def admin_inquiries(request):
         'page': page,
         'state': state,
         'counts': counts,
+        'bulk_filters': [['state', state]],
     })
 
 
@@ -237,6 +238,7 @@ def admin_activity(request):
     return render(request, 'admin/activity.html', {
         'page': _paginate(request, logs, per_page=30),
         'action': action,
+        'bulk_filters': [['action', action]],
     })
 
 

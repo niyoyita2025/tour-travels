@@ -311,18 +311,28 @@
           {% if review_form %}<a class="attr-btn" href="#write-review">Write a review</a>{% endif %}
         </div>
 
-        <div class="attr-summary">
-          <div class="attr-score">
-            <strong>{{ review_average|default:"–" }}</strong>
-            <div class="stars">{% if review_average %}{% include '_stars.html' with value=review_average %}{% endif %}</div>
-            <span>{{ review_total }} review{{ review_total|pluralize }}</span>
+        {% if review_total %}
+          <div class="attr-summary">
+            <div class="attr-score">
+              <strong>{{ review_average }}</strong>
+              <div class="stars">{% include '_stars.html' with value=review_average %}</div>
+              <span>{{ review_total }} review{{ review_total|pluralize }}</span>
+            </div>
+            <ul class="attr-bars">
+              {% for row in breakdown %}
+                <li><span>{{ row.label }}</span><span class="attr-bar-track"><span style="width:{{ row.percent }}%"></span></span><span>{{ row.count }}</span></li>
+              {% endfor %}
+            </ul>
           </div>
-          <ul class="attr-bars">
-            {% for row in breakdown %}
-              <li><span>{{ row.label }}</span><span class="attr-bar-track"><span style="width:{{ row.percent }}%"></span></span><span>{{ row.count }}</span></li>
-            {% endfor %}
-          </ul>
-        </div>
+        {% else %}
+          <div class="attr-no-reviews">
+            <span class="attr-no-reviews-stars" aria-hidden="true">☆☆☆☆☆</span>
+            <div>
+              <strong>No reviews yet</strong>
+              <p>After each visit to {{ destination.name }}, we email the guests and invite them to review it. Their reviews appear here straight away.</p>
+            </div>
+          </div>
+        {% endif %}
 
         <div id="photos">
           <h3>Traveller photos ({% if destination.photo_url %}{{ photos|length|add:1 }}{% else %}{{ photos|length }}{% endif %})</h3>
@@ -332,34 +342,120 @@
           </div>
         </div>
 
-        <div class="attr-sort">
-          <span>Sort by:</span>
-          <a href="?sort=recent#reviews" class="{% if review_sort == 'recent' %}is-active{% endif %}">Most recent</a>
-          <a href="?sort=highest#reviews" class="{% if review_sort == 'highest' %}is-active{% endif %}">Highest rated</a>
-          <a href="?sort=lowest#reviews" class="{% if review_sort == 'lowest' %}is-active{% endif %}">Lowest rated</a>
-        </div>
-
-        {% for review in review_page %}
-          <article class="attr-review">
-            <header>
-              <span class="attr-avatar" aria-hidden="true">{{ review.user.first_name|default:review.user.username|slice:":1"|upper }}</span>
-              <div><strong>{{ review.user.first_name|default:review.user.username }}</strong><small>Visited with us</small></div>
-            </header>
-            <div class="stars small">{% include '_stars.html' with value=review.rating %}</div>
-            <p>{{ review.comment|linebreaksbr }}</p>
-            <small class="attr-review-date">Written {{ review.created_at|date:"F j, Y" }}</small>
-          </article>
-        {% empty %}
-          <p class="attr-empty">No reviews yet. Guests can review {{ destination.name }} after their booking is confirmed.</p>
-        {% endfor %}
-
-        {% if review_page.has_other_pages %}
-          <nav class="attr-pages" aria-label="Review pages">
-            {% if review_page.has_previous %}<a href="?sort={{ review_sort }}&page={{ review_page.previous_page_number }}#reviews">‹ Previous</a>{% endif %}
-            <span>Page {{ review_page.number }} of {{ review_page.paginator.num_pages }}</span>
-            {% if review_page.has_next %}<a href="?sort={{ review_sort }}&page={{ review_page.next_page_number }}#reviews">Next ›</a>{% endif %}
-          </nav>
+        {# ---------- About your guide: their card, then the newest reviews from every place ---------- #}
+        {% if carousel %}
+          <div class="rv-guide">
+            <h3>About your guide</h3>
+            <p class="rv-sub">Don't take it from us. Here is what guests say after visiting with {{ guide.name }}:</p>
+            <div class="rv-rail-wrap">
+              <button type="button" class="rv-arrow is-prev" data-rail-prev aria-label="Previous reviews" hidden>←</button>
+              <div class="rv-rail" data-rail tabindex="0" aria-label="Guest reviews">
+                <article class="rv-card rv-card-guide">
+                  {% if guide.photo %}<img src="{{ guide.photo }}" alt="" loading="lazy">{% else %}<div class="rv-card-guide-img" aria-hidden="true">{{ guide.name|slice:":1" }}</div>{% endif %}
+                  <div class="rv-card-body">
+                    <strong class="rv-card-title">{{ guide.name }}</strong>
+                    {% if guide.average %}<p class="rv-guide-score">{{ guide.average }} {% include '_rating_dots.html' with value=guide.average %} ({{ guide.total }})</p>{% endif %}
+                    <p class="rv-meta">📍 {{ guide.place }}</p>
+                    {% if guide.since %}<p class="rv-meta">Guiding here since {{ guide.since|date:"F Y" }}</p>{% endif %}
+                  </div>
+                </article>
+                {% for review in carousel %}
+                  <article class="rv-card">
+                    <header class="rv-who">
+                      {% include '_avatar.html' with photo=review.author.photo initials=review.user.first_name|default:review.user.username|slice:":1"|upper size='md' %}
+                      <div>
+                        <strong>{{ review.user.first_name|default:review.user.username }}</strong>
+                        {% if review.author.place %}<small>{{ review.author.place }}</small>{% endif %}
+                        <small>{{ review.author.contributions }} review{{ review.author.contributions|pluralize }}</small>
+                      </div>
+                    </header>
+                    {% include '_rating_dots.html' with value=review.rating %}
+                    <strong class="rv-card-title">{{ review.title|default:review.destination.name }}</strong>
+                    <p class="rv-clamp">{{ review.comment }}</p>
+                    <a class="rv-more" href="{{ review.destination.get_absolute_url }}#review-{{ review.pk }}">Read more</a>
+                    <small class="rv-date">Written {{ review.created_at|date:"F j, Y" }} · {{ review.destination.name }}</small>
+                  </article>
+                {% endfor %}
+              </div>
+              <button type="button" class="rv-arrow is-next" data-rail-next aria-label="More reviews">→</button>
+            </div>
+            <a class="rv-link" href="#all-reviews">See all {{ review_total }} review{{ review_total|pluralize }} of {{ destination.name }}</a>
+          </div>
         {% endif %}
+
+        {# ---------- All reviews of this place ---------- #}
+        <div class="rv-all" id="all-reviews">
+          <div class="rv-all-head">
+            <h3>All reviews ({{ review_total }})</h3>
+            {% if review_form %}<a class="btn btn-dark" href="#write-review">✎ Write a review</a>
+            {% elif not user.is_authenticated %}<a class="btn btn-light" href="{% url 'login' %}?next={{ request.path|urlencode }}%23write-review">✎ Write a review</a>{% endif %}
+          </div>
+          <p class="rv-note">Reviews come from guests who visited with us. They can review a place once their visit has taken place.</p>
+
+          {% if review_total %}
+            <form method="get" action="#all-reviews" class="rv-tools">
+              <details class="rv-filter"{% if review_stars %} open{% endif %}>
+                <summary>☰ Filters{% if review_stars %} ({{ review_stars|length }}){% endif %}</summary>
+                <div class="rv-filter-menu">
+                  {% for row in breakdown %}
+                    <label><input type="checkbox" name="stars" value="{{ row.stars }}"{% if row.stars in review_stars %} checked{% endif %}> {% include '_rating_dots.html' with value=row.stars %} {{ row.label }} ({{ row.count }})</label>
+                  {% endfor %}
+                  <button class="btn btn-dark btn-sm" type="submit">Apply</button>
+                </div>
+              </details>
+              <label class="rv-sort">Sort by:
+                <select name="sort" onchange="this.form.submit()">
+                  <option value="recent"{% if review_sort == 'recent' %} selected{% endif %}>Most recent</option>
+                  <option value="highest"{% if review_sort == 'highest' %} selected{% endif %}>Highest rated</option>
+                  <option value="lowest"{% if review_sort == 'lowest' %} selected{% endif %}>Lowest rated</option>
+                </select>
+              </label>
+              <div class="rv-search">
+                <span aria-hidden="true">⌕</span>
+                <input type="search" name="q" value="{{ review_query }}" placeholder="Search reviews" aria-label="Search reviews">
+              </div>
+              <noscript><button class="btn btn-light btn-sm" type="submit">Show</button></noscript>
+            </form>
+
+            {% if mentions %}
+              <div class="rv-mentions">
+                <strong>Popular mentions</strong>
+                <div>{% for word in mentions %}<a href="?q={{ word|urlencode }}#all-reviews" class="rv-chip{% if review_query|lower == word %} is-active{% endif %}">{{ word }}</a>{% endfor %}</div>
+              </div>
+            {% endif %}
+
+            {% if review_query or review_stars %}
+              <p class="rv-showing">{{ review_shown }} review{{ review_shown|pluralize }}{% if review_query %} mentioning “{{ review_query }}”{% endif %}{% if review_stars %} with {{ review_stars|join:", " }} dot{{ review_stars|length|pluralize }}{% endif %} · <a href="{{ request.path }}#all-reviews">Clear</a></p>
+            {% endif %}
+          {% endif %}
+
+          {% for review in review_page %}
+            <article class="rv-review" id="review-{{ review.pk }}">
+              <header class="rv-who">
+                {% include '_avatar.html' with photo=review.author.photo initials=review.user.first_name|default:review.user.username|slice:":1"|upper size='md' %}
+                <div>
+                  <p><strong>{{ review.user.first_name|default:review.user.username }}</strong> wrote a review {{ review.created_at|date:"M j" }}</p>
+                  <small>{% if review.author.place %}{{ review.author.place }} · {% endif %}{{ review.author.contributions }} review{{ review.author.contributions|pluralize }} · Visited with us</small>
+                </div>
+              </header>
+              {% include '_rating_dots.html' with value=review.rating %}
+              {% if review.title %}<h4>{{ review.title }}</h4>{% endif %}
+              <div class="rv-text" data-clamp>{{ review.comment|linebreaksbr }}</div>
+              <button type="button" class="rv-read" data-more hidden>Read more ⌄</button>
+              <small class="rv-date">Written {{ review.created_at|date:"F j, Y" }}</small>
+            </article>
+          {% empty %}
+            {% if review_total %}<p class="attr-empty">No reviews match. <a href="{{ request.path }}#all-reviews">Show every review</a></p>{% endif %}
+          {% endfor %}
+
+          {% if review_page.has_other_pages %}
+            <nav class="attr-pages" aria-label="Review pages">
+              {% if review_page.has_previous %}<a href="?sort={{ review_sort }}{% if review_filter_query %}&{{ review_filter_query }}{% endif %}&page={{ review_page.previous_page_number }}#all-reviews">‹ Previous</a>{% endif %}
+              <span>Page {{ review_page.number }} of {{ review_page.paginator.num_pages }}</span>
+              {% if review_page.has_next %}<a href="?sort={{ review_sort }}{% if review_filter_query %}&{{ review_filter_query }}{% endif %}&page={{ review_page.next_page_number }}#all-reviews">Next ›</a>{% endif %}
+            </nav>
+          {% endif %}
+        </div>
 
         {% if review_form %}
           <div class="panel" id="write-review" style="margin-top:20px">
