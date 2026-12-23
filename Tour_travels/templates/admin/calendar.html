@@ -103,6 +103,7 @@
                   <div class="acal-booking-who">
                     {{ b.customer }} · {{ b.guests }} guest{{ b.guests|pluralize }}{% if not place %} · {{ b.place }}{% endif %}
                     <small>{{ b.reference }}</small>
+                    {% if b.extras %}<small class="visit-route-line">📍 {{ b.place }}{% for name in b.extras %} → {{ name }}{% endfor %}</small>{% endif %}
                   </div>
                   <div class="acal-booking-actions">
                     <a class="acal-btn acal-btn-quiet" href="{% url 'admin_booking_edit' b.id %}">Edit</a>

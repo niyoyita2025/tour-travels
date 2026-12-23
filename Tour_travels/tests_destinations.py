@@ -20,15 +20,15 @@ class DestinationsListTests(DataMixin, TestCase):
         cache.clear()
         self.slot(capacity=10, days=7)
 
-    def test_cards_show_the_place_its_next_free_time_and_booking(self):
+    def test_cards_show_the_place_and_details_without_times_or_booking(self):
         response = self.client.get(reverse('destinations'))
         self.assertContains(response, self.destination.name)
         self.assertContains(response, self.destination.location)
         self.assertContains(response, 'dest-tile-img')
         self.assertContains(response, escape(self.destination.map_url))
         self.assertContains(response, '>Details</a>')
-        self.assertContains(response, 'Next free:')
-        self.assertContains(response, f'{self.destination.get_absolute_url()}#book')
+        self.assertNotContains(response, 'Next free')
+        self.assertNotContains(response, 'Book free visit')  # booking happens on the destination page
 
     def test_map_link_can_be_set_by_the_administrator(self):
         self.destination.map_link = 'https://maps.google.com/?cid=123'
@@ -131,7 +131,21 @@ class ExtraPlacesTests(DataMixin, TestCase):
         booking = Booking.objects.get()
         self.assertEqual(booking.destination, self.destination)
         self.assertEqual(list(booking.extra_places.all()), [self.place])
-        self.assertContains(self.client.get(booking.get_absolute_url()), self.place.name)
+        detail = self.client.get(booking.get_absolute_url())
+        self.assertContains(detail, f'Visit plan <small>{booking.reference}</small>', html=False)
+        self.assertContains(detail, self.place.name)
+        self.assertContains(detail, 'Talk together at the start')
+        route = f'{self.destination.name} → {self.place.name}'
+        for url in [reverse('dashboard'), reverse('booking_history'), self.destination.get_absolute_url()]:
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), route)
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(booking.get_absolute_url()), 'Agree with them at the start')
+        for url in [reverse('admin_dashboard'), reverse('admin_bookings'),
+                    reverse('admin_calendar') + f'?month={booking.travel_date:%Y-%m}&date={booking.travel_date}']:
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), self.place.name)
+        self.client.force_login(self.user)
         from django.core import mail
         client_mail = [m for m in mail.outbox if 'amina@example.com' in m.to]
         self.assertIn(self.place.name, client_mail[0].body)

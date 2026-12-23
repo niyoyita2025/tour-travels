@@ -120,7 +120,7 @@ def admin_customer_detail(request, pk):
         'customer': customer,
         'form': form,
         'profile_form': profile_form,
-        'bookings': customer.bookings.select_related('destination')[:50],
+        'bookings': customer.bookings.select_related('destination').prefetch_related('extra_places')[:50],
         'review_count': Review.objects.filter(user=customer).count(),
     })
 

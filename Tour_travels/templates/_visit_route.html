@@ -1,0 +1,2 @@
+{# The places on one booking: the booked place, then any the guest added. Needs `booking`. #}
+{% with extras=booking.extra_places.all %}{% if extras %}<small class="visit-route-line" title="Places on this visit">📍 {{ booking.destination.name }}{% for place in extras %} → {{ place.name }}{% endfor %}</small>{% endif %}{% endwith %}

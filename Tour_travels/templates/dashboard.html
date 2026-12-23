@@ -28,7 +28,7 @@
         <tbody>
           {% for booking in bookings %}
             <tr>
-              <td><a href="{{ booking.get_absolute_url }}"><strong>{{ booking.destination.name }}</strong></a><br><small>{{ booking.reference }}</small></td>
+              <td><a href="{{ booking.get_absolute_url }}"><strong>{{ booking.destination.name }}</strong></a><br><small>{{ booking.reference }}</small>{% include '_visit_route.html' %}</td>
               <td>{{ booking.travel_date|date:"j M Y" }}</td>
               <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
             </tr>

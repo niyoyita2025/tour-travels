@@ -147,6 +147,7 @@ def _booking_row(booking):
         'email': booking.email,
         'phone': booking.phone,
         'place': booking.destination.name,
+        'extras': [place.name for place in booking.extra_places.all()],
         'time': booking.schedule.start_time.strftime('%H:%M') if booking.schedule_id else '',
         'hours': booking.duration_hours,
         'guests': booking.guests,
@@ -173,7 +174,7 @@ def build_month(year, month, destination=None, today=None, with_bookings=False):
     bookings_by_day = {}
     if with_bookings:
         bookings = Booking.objects.filter(travel_date__range=(flat_start, flat_end)) \
-            .select_related('destination', 'schedule', 'user')
+            .select_related('destination', 'schedule', 'user').prefetch_related('extra_places')
         if destination is not None:
             bookings = bookings.filter(destination=destination)
         for booking in bookings.order_by('schedule__start_time', 'created_at'):

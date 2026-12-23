@@ -210,7 +210,7 @@
               {% for booking in my_bookings %}
                 <li>
                   <div><strong>{{ booking.travel_date|date:"D j M Y" }}{% if booking.schedule %} · {{ booking.schedule.start_time|time:"H:i" }}{% endif %}</strong>
-                    <small>{{ booking.reference }} · {{ booking.guests }} guest{{ booking.guests|pluralize }}</small></div>
+                    <small>{{ booking.reference }} · {{ booking.guests }} guest{{ booking.guests|pluralize }}</small>{% include '_visit_route.html' %}</div>
                   <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
                   <a class="linkish" href="{{ booking.get_absolute_url }}">View</a>
                 </li>

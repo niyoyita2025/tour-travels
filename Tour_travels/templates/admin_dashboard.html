@@ -123,7 +123,7 @@
           <tr>
             <td><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></td>
             <td>{{ booking.full_name }}<br><small>{{ booking.email }}</small></td>
-            <td>{{ booking.destination.name }}</td>
+            <td>{{ booking.destination.name }}{% include '_visit_route.html' %}</td>
             <td>{{ booking.travel_date|date:"j M Y" }}</td>
             <td>{% if booking.schedule %}{{ booking.schedule.start_time|time:"H:i" }}{% else %}—{% endif %}</td>
             <td>{{ booking.duration_hours }}</td>

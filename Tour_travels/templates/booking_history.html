@@ -25,7 +25,7 @@
         {% for booking in page %}
           <tr>
             <td><strong>{{ booking.reference }}</strong></td>
-            <td>{{ booking.destination.name }}</td>
+            <td>{{ booking.destination.name }}{% include '_visit_route.html' %}</td>
             <td>{{ booking.travel_date|date:"j M Y" }}{% if booking.schedule %}<br><small>{{ booking.schedule.start_time|time:"H:i" }} · {{ booking.duration_hours }} h</small>{% endif %}</td>
             <td>{{ booking.guests }}</td>
             <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>

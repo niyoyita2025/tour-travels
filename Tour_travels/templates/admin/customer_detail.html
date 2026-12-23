@@ -36,7 +36,7 @@
             {% for booking in bookings %}
               <tr>
                 <td><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></td>
-                <td>{{ booking.destination.name }}</td>
+                <td>{{ booking.destination.name }}{% include '_visit_route.html' %}</td>
                 <td>{{ booking.travel_date|date:"j M Y" }}</td>
                 <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
               </tr>

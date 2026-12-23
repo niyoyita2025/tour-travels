@@ -49,7 +49,7 @@ def staff_required(view):
 
 def _customer_booking(request, reference):
     """Booking the current user may view: their own, or any booking for an administrator."""
-    qs = Booking.objects.select_related('destination', 'user')
+    qs = Booking.objects.select_related('destination', 'user').prefetch_related('extra_places')
     if is_admin_user(request.user):
         return get_object_or_404(qs, reference=reference)
     return get_object_or_404(qs, reference=reference, user=request.user)
@@ -84,7 +84,7 @@ def permission_denied(request, exception=None):
 def home(request):
     destinations = Destination.objects.filter(is_active=True).order_by('-is_featured', 'name')[:8]
     return render(request, 'home.html', {
-        'destinations': _with_next_times(destinations),
+        'destinations': destinations,
         'culture_items': CultureItem.objects.filter(is_active=True),
         'testimonials': Testimonial.objects.filter(is_active=True)[:6],
         'visit_hours': VISIT_HOURS,
@@ -106,7 +106,6 @@ def destination_list(request):
     if q:
         destinations = destinations.filter(Q(name__icontains=q) | Q(location__icontains=q) | Q(description__icontains=q))
     page = Paginator(destinations, 9).get_page(request.GET.get('page'))
-    page.object_list = _with_next_times(page.object_list)
     return render(request, 'destinations.html', {'page': page, 'q': q, 'visit_hours': VISIT_HOURS})
 
 
@@ -128,15 +127,6 @@ def _published_or_preview(request, model, queryset=None, **lookup):
     return obj
 
 
-def _with_next_times(destinations):
-    """Give each destination the next time a guest can book it (`next_slot`)."""
-    destinations = list(destinations)
-    best = next_bookable_slots([destination.pk for destination in destinations])
-    for destination in destinations:
-        destination.next_slot = best.get(destination.pk)
-    return destinations
-
-
 def _own_visits(request, destination):
     """What the signed-in guest can see about their own visits here: open bookings and whether to offer a review."""
     if not request.user.is_authenticated:
@@ -146,7 +136,7 @@ def _own_visits(request, destination):
     can_review = not reviewed and mine.filter(
         status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED]).exists()
     return {
-        'my_bookings': (mine.filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED])
+        'my_bookings': (mine.filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED]).prefetch_related('extra_places')
                         .select_related('schedule').order_by('travel_date')),
         'can_review': can_review,
         'user_has_reviewed': reviewed,
@@ -247,7 +237,7 @@ def contact(request):
 def dashboard(request):
     if is_admin_user(request.user):
         return redirect('admin_dashboard')  # administrators use their own dashboard
-    bookings = request.user.bookings.select_related('destination')
+    bookings = request.user.bookings.select_related('destination').prefetch_related('extra_places')
     today = timezone.localdate()
     context = {
         'bookings': bookings[:5],
@@ -262,7 +252,7 @@ def dashboard(request):
 
 @login_required
 def booking_history(request):
-    bookings = request.user.bookings.select_related('destination')
+    bookings = request.user.bookings.select_related('destination').prefetch_related('extra_places')
     status = request.GET.get('status', '')
     if status in Booking.Status.values:
         bookings = bookings.filter(status=status)
@@ -334,7 +324,7 @@ def review_create(request, slug):
 @staff_required
 def admin_dashboard(request):
     expire_stale_holds()
-    bookings = Booking.objects.select_related('destination', 'user')
+    bookings = Booking.objects.select_related('destination', 'user').prefetch_related('extra_places')
     context = {
         'booking_count': bookings.count(),
         'pending_bookings': bookings.filter(status=Booking.Status.PENDING).count(),

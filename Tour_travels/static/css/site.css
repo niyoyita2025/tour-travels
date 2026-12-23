@@ -501,3 +501,11 @@ html[data-theme="dark"] .testimonial { background: #15211d; }
 html[data-theme="dark"] .place-pick { background: #15211d; }
 html[data-theme="dark"] .place-pick:has(input:checked) { background: #1d3a2f; border-color: #8fd6b5; }
 html[data-theme="dark"] .place-pick:hover { border-color: #8fd6b5; }
+
+/* The places on one booking, shown under its code */
+.visit-route-line { display: block; margin-top: 3px; color: var(--forest); font-size: .8rem; font-weight: 600; line-height: 1.35; }
+html[data-theme="dark"] .visit-route-line { color: #8fd6b5; }
+.visit-plan h2 small { font-size: .8rem; color: var(--muted); font-weight: 600; margin-left: 6px; }
+.visit-plan-list { margin: 0 0 12px; padding-left: 22px; }
+.visit-plan-list li { margin: 6px 0; font-weight: 700; }
+.visit-plan-list small { font-weight: 400; color: var(--muted); }
