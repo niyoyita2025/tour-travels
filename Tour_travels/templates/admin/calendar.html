@@ -2,15 +2,19 @@
 {% load static %}
 {% block title %}Booking calendar{% endblock %}
 
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/admin_calendar.css' %}">{% endblock %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/admin_calendar.css' %}">{% endblock %}
 {% block scripts %}{{ block.super }}<script src="{% static 'js/admin_calendar.js' %}" defer></script>{% endblock %}
+
+{# Only the calendar: this page has no side menu. The top bar's name still leads back to the Control Panel. #}
+{% block menu_button %}{% endblock %}
+{% block aside %}{% endblock %}
+{% block shell_class %} is-full{% endblock %}
 
 {% block dash %}
 <div class="acal">
 
   <header class="acal-head">
     <div>
-      <p class="acal-kicker">Bookings</p>
       <h1>Booking calendar</h1>
     </div>
     <form method="get" action="{% url 'admin_calendar' %}" class="acal-filter">

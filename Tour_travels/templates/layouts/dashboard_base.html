@@ -11,7 +11,7 @@ Each role supplies its own sidebar (see admin.html and client.html).
 {% block header %}
 <header class="dash-topbar">
   <div class="dash-topbar-inner">
-    <button class="dash-toggle" id="dashToggle" type="button" aria-controls="dashSidebar" aria-expanded="false" aria-label="Open navigation">☰</button>
+    {% block menu_button %}<button class="dash-toggle" id="dashToggle" type="button" aria-controls="dashSidebar" aria-expanded="false" aria-label="Open navigation">☰</button>{% endblock %}
     <a class="brand" href="{{ dash_home }}">{% if site.logo %}<img class="brand-logo" src="{{ site.logo_dark_url }}" alt="{{ site_name }} logo">{% else %}<span class="brandmark">{{ site.brand_letter }}</span>{% endif %}<span>{{ dash_label }}<small>{{ site_name|truncatechars:30 }}</small></span></a>
     <div class="dash-topbar-actions">
       {% include '_language_picker.html' %}
@@ -27,7 +27,8 @@ Each role supplies its own sidebar (see admin.html and client.html).
 {% endblock %}
 
 {% block content %}
-<div class="dash-shell">
+<div class="dash-shell{% block shell_class %}{% endblock %}">
+  {% block aside %}
   <aside class="dash-sidebar" id="dashSidebar">
     <div class="dash-user">
       {% include '_avatar.html' with photo=me_photo initials=me_initials size='lg' %}
@@ -41,6 +42,7 @@ Each role supplies its own sidebar (see admin.html and client.html).
       {% block sidebar %}{% endblock %}
     </nav>
   </aside>
+  {% endblock %}
   <div class="dash-main">
     {% block dash %}{% endblock %}
   </div>

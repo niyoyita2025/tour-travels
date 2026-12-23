@@ -1089,6 +1089,10 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertContains(response, '1 booking')   # the day shows its bookings
         self.assertContains(response, 'Guest')       # and the customer on each one (set by hold())
         self.assertContains(self.client.get(reverse('admin_dashboard')), 'Booking calendar')
+        calendar_page = self.client.get(reverse('admin_calendar'))
+        self.assertContains(calendar_page, 'Booking calendar')
+        self.assertNotContains(calendar_page, 'dash-sidebar')  # only the calendar, no side menu
+        self.assertNotContains(calendar_page, 'Website management')
 
     def test_client_booking_pages_show_the_slot_and_policy(self):
         schedule = self.slot(capacity=4)
