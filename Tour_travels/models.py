@@ -252,8 +252,8 @@ class TourSchedule(models.Model):
         help_text='Seats held by pending and confirmed bookings. Maintained automatically.')
     is_open = models.BooleanField(default=True, help_text='Untick to close this slot to new bookings.')
     group_only = models.BooleanField(
-        default=False, editable=False,
-        help_text='Set for start times made by a timetable: one group per start time.')
+        default=True, editable=False,
+        help_text='Always on: one group per start time. The first group to book it takes it.')
     notes = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -264,6 +264,10 @@ class TourSchedule(models.Model):
             UniqueConstraint(fields=['destination', 'date', 'start_time'], name='unique_visit_slot'),
             CheckConstraint(condition=Q(seats_booked__lte=F('capacity')), name='seats_never_exceed_capacity'),
         ]
+
+    def save(self, *args, **kwargs):
+        self.group_only = True  # the guide takes one group at a time, so the first booking takes the hour
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.destination.name} · {self.date:%d %b %Y} {self.start_time:%H:%M}'

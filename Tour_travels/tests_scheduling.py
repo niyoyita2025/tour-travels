@@ -124,7 +124,7 @@ class RuleBookingTests(SchedulingTestCase):
     def test_a_start_that_runs_into_another_tour_is_refused_by_the_server(self):
         self.use_interval(2)  # starts at 08:00, 10:00, 12:00 ...; the 08:00 tour lasts until 11:00
         self.book(8, guests=3)
-        with self.assertRaisesMessage(BookingUnavailable, 'already reserved'):
+        with self.assertRaisesMessage(BookingUnavailable, 'guide is already booked'):
             self.book(10, guests=2, user=self.other)
         self.book(12, guests=2, user=self.other)  # 12:00 starts after the tour has ended
 

@@ -47,8 +47,8 @@ def _minutes(clock):
 def schedules_in_range(start, end, destination=None):
     """
     Slots in the date range, each with:
-      reserved_by_time – another booking's time runs into this start time, or this place's full
-                         length (from its timetable) would run into it;
+      reserved_by_time – a booking at any place (one guide) runs into this start time, or this
+                         place's full length (from its timetable) would run into it;
       day_left         – guests still allowed on this date under the place's daily capacity
                          (None when the place has no timetable).
     """
@@ -58,11 +58,10 @@ def schedules_in_range(start, end, destination=None):
     slots = list(qs.annotate(pending_seats=Sum('bookings__guests',
                                                filter=Q(bookings__status=Booking.Status.PENDING))))
 
+    # Bookings at every place: there is one guide, so a visit anywhere closes the hours it covers everywhere.
     reservations = Booking.objects.filter(
         travel_date__range=(start, end), schedule__isnull=False, status__in=HOLDING_STATUSES,
     ).select_related('schedule')
-    if destination is not None:
-        reservations = reservations.filter(destination=destination)
     by_date = {}
     guests_by_day = {}
     for booking in reservations:
@@ -83,7 +82,7 @@ def schedules_in_range(start, end, destination=None):
         slot_start = _minutes(slot.start_time)
         slot_end = slot_start + (rule.tour_hours * 60 if rule is not None else 1)
         for booking in by_date.get(slot.date, []):
-            if booking.schedule_id == slot.pk or booking.destination_id != slot.destination_id:
+            if booking.schedule_id == slot.pk:
                 continue
             window_start, window_end = booking.window_minutes
             if window_start < slot_end and slot_start < window_end:

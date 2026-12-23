@@ -15,10 +15,9 @@ Two rules protect the calendar:
    It changes a row only while seats remain, so two simultaneous requests for the last
    seat cannot both succeed, on any database. A database CHECK constraint is a second guard.
 
-2. Time. A booking occupies a window: its start time for its duration in hours. For one
-   place on one date, a new booking may not overlap a booking that starts at a DIFFERENT
-   time (that is a conflict: the place is already reserved). Bookings at the SAME start time
-   share that slot and are limited by its capacity instead.
+2. Time. A booking occupies a window: its start time for its duration in hours. There is one
+   guide, so on one date a new booking may not overlap any other booking, at any place. Every
+   start time takes one group: the first group to book it takes it.
 
 Reservation policy:
 * A pending request holds its seats for settings.BOOKING_HOLD_HOURS.
@@ -34,7 +33,7 @@ from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from . import notifications
-from .models import HOLDING_STATUSES, VISIT_HOURS, Booking, Destination, ScheduleRule, TourSchedule
+from .models import HOLDING_STATUSES, VISIT_HOURS, Booking, Destination, ScheduleRule, SiteSettings, TourSchedule
 
 
 class BookingUnavailable(Exception):
@@ -74,6 +73,12 @@ def _taken_message(schedule):
     return GROUP_TAKEN_MESSAGE if schedule.group_only else FULL_MESSAGE
 
 
+def _lock_guide():
+    """Serialise all bookings: there is one guide, so two visits anywhere must never overlap."""
+    SiteSettings.load()
+    SiteSettings.objects.select_for_update().only('pk').get(pk=1)
+
+
 def _lock_destination(destination_id):
     """Serialise bookings for one place, so the daily guest total is checked against every saved booking."""
     Destination.objects.select_for_update().only('pk').get(pk=destination_id)
@@ -107,12 +112,13 @@ def check_slot_open(schedule):
 def find_conflict(destination, travel_date, start_minutes, duration_hours,
                   exclude_schedule_id=None, exclude_booking_id=None):
     """
-    The first other active booking for this place on this date whose time overlaps the
-    requested window at a different start time. Returns None when the time is free.
+    The first other active booking on this date, at any place, whose time overlaps the requested window
+    at a different start time. There is one guide, so a visit anywhere takes those hours everywhere.
+    `destination` is kept for callers; it no longer limits the search. Returns None when the time is free.
     """
     end_minutes = start_minutes + duration_hours * 60
     candidates = (Booking.objects
-                  .filter(destination=destination, travel_date=travel_date, schedule__isnull=False,
+                  .filter(travel_date=travel_date, schedule__isnull=False,
                           status__in=HOLDING_STATUSES)
                   .select_related('schedule'))
     if exclude_booking_id is not None:
@@ -128,8 +134,8 @@ def find_conflict(destination, travel_date, start_minutes, duration_hours,
 
 def _conflict_message(other):
     start, end = other.window_minutes
-    return (f'This place is already reserved from {_clock(start)} to {_clock(end)} on this date. '
-            'Please choose a shorter duration or a different time.')
+    return (f'Your guide is already booked from {_clock(start)} to {_clock(end)} on this date. '
+            'Please choose another time.')
 
 
 def _slot_start_minutes(schedule):
@@ -152,6 +158,7 @@ def create_booking(*, user, schedule, guests, duration_hours=VISIT_HOURS, status
     holds = status in HOLDING_STATUSES
     with transaction.atomic():
         if holds:
+            _lock_guide()
             _lock_destination(schedule.destination_id)
             _check_daily_capacity(schedule.destination, schedule.date, guests)
             other = find_conflict(schedule.destination, schedule.date, _slot_start_minutes(schedule),
@@ -187,6 +194,7 @@ def update_booking(booking, *, schedule, guests, duration_hours, extra_places=No
         if schedule.pk != booking.schedule_id:
             check_slot_open(schedule)
         if holding:
+            _lock_guide()
             _lock_destination(schedule.destination_id)
             _check_daily_capacity(schedule.destination, schedule.date, guests, exclude_booking_id=booking.pk)
             other = find_conflict(schedule.destination, schedule.date, _slot_start_minutes(schedule),
@@ -225,6 +233,7 @@ def set_booking_status(booking, new_status):
             was_holding = old_status in HOLDING_STATUSES
             will_hold = new_status in HOLDING_STATUSES
             if will_hold and not was_holding:
+                _lock_guide()
                 _lock_destination(booking.destination_id)
                 _check_daily_capacity(booking.destination, booking.travel_date, booking.guests,
                                       exclude_booking_id=booking.pk)

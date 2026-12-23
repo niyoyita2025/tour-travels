@@ -84,6 +84,28 @@ class HourlyTimetableTests(DataMixin, TestCase):
         self.assertEqual(months[0]['label'], timezone.localdate().strftime('%B %Y'))
         self.assertGreaterEqual(sum(month['free_days'] for month in months), 28)
 
+    def test_a_booked_visit_closes_its_hours_at_every_place(self):
+        scheduling.use_hourly_timetable(self.place)
+        self.book(8)  # 08:00 to 11:00 at the first place
+        other = lambda hour: TourSchedule.objects.get(destination=self.place, date=self.day,  # noqa: E731
+                                                      start_time=clock(hour, 0))
+        with self.assertRaises(BookingUnavailable):
+            create_booking(user=self.other, schedule=other(9), guests=2, duration_hours=3,
+                           status=Booking.Status.CONFIRMED, **GUEST)
+        entry = next(day for day in hours_by_day(self.place, days=10) if day['date'] == self.day)
+        states = {item['slot'].start_time.hour: item['state'] for item in entry['hours']}
+        self.assertEqual([states[h] for h in (8, 9, 10, 11)], ['taken', 'taken', 'taken', 'free'])
+        page = self.client.get(self.place.get_absolute_url())
+        self.assertNotContains(page, f'?schedule={other(8).pk}"')
+        create_booking(user=self.other, schedule=other(11), guests=2, duration_hours=3,
+                       status=Booking.Status.CONFIRMED, **GUEST)  # the guide is free again at 11:00
+
+    def test_a_cancelled_visit_frees_its_hours_again(self):
+        booking = self.book(8)
+        from .bookings import set_booking_status
+        set_booking_status(booking, Booking.Status.CANCELLED)
+        self.book(9, user=self.other)
+
     def test_shared_sessions_without_bookings_are_replaced(self):
         tour = Destination.objects.create(name='Old style', summary='s', description='d', max_guests=4)
         TourSchedule.objects.create(destination=tour, date=self.day, start_time=clock(9, 0), capacity=2)

@@ -805,11 +805,11 @@ class BookingCalendarTests(DataMixin, TestCase):
 
         low_day = self.slot(capacity=10, days=8)
         self.hold(self.other, low_day, guests=9, status=Booking.Status.CONFIRMED)
-        self.assertEqual(self.status_on(low_day), 'limited')               # yellow: one seat left
+        self.assertEqual(self.status_on(low_day), 'full')                  # red: one group takes the hour
 
         pending_day = self.slot(capacity=10, days=9)
-        self.hold(self.other, pending_day, guests=1)                       # pending request
-        self.assertEqual(self.status_on(pending_day), 'limited')           # yellow: pending
+        self.hold(self.other, pending_day, guests=1)                       # a pending request holds it too
+        self.assertEqual(self.status_on(pending_day), 'full')
 
         full_day = self.slot(capacity=2, days=10)
         self.hold(self.other, full_day, guests=2, status=Booking.Status.CONFIRMED)
@@ -840,7 +840,7 @@ class BookingCalendarTests(DataMixin, TestCase):
 
     # --- capacity and overbooking ---
 
-    def test_booking_takes_seats_and_blocks_overbooking(self):
+    def test_the_first_booking_takes_the_hour_and_the_next_guest_is_refused(self):
         schedule = self.slot(capacity=3)
         self.client.force_login(self.user)
         self.post_booking(schedule, guests=2)
@@ -849,8 +849,8 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertEqual(schedule.seats_booked, 2)
 
         self.client.force_login(self.other)
-        response = self.post_booking(schedule, guests=2)           # only one seat is left
-        self.assertContains(response, 'Only 1 seat(s) are left')
+        response = self.post_booking(schedule, guests=2)           # seats are left, but the hour is taken
+        self.assertContains(response, 'already been booked by another group')
         self.assertEqual(Booking.objects.filter(schedule=schedule).count(), 1)
         schedule.refresh_from_db()
         self.assertEqual(schedule.seats_booked, 2)
@@ -863,7 +863,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn('/calendar/', response.url)
         response = self.post_booking(schedule)
-        self.assertContains(response, 'fully booked')
+        self.assertContains(response, 'already been booked by another group')
         self.assertFalse(Booking.objects.filter(user=self.user).exists())
 
     def test_last_seat_is_given_to_only_one_client(self):

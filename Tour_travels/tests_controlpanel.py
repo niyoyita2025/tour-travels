@@ -362,15 +362,15 @@ class BookingDurationTests(ControlPanelTestCase):
         self.hold(self.other, early, guests=1, duration=3, status=Booking.Status.CONFIRMED)
         with self.assertRaises(BookingUnavailable) as caught:
             self.hold(self.user, late, guests=1, duration=1)
-        self.assertIn('already reserved', str(caught.exception))
+        self.assertIn('guide is already booked', str(caught.exception))
         self.client.force_login(self.user)
-        self.assertContains(self.post_booking(late, duration_hours=1), 'already reserved')
+        self.assertContains(self.post_booking(late, duration_hours=1), 'guide is already booked')
 
-    def test_the_same_start_time_shares_capacity_instead_of_conflicting(self):
+    def test_the_same_start_time_is_taken_by_the_first_group(self):
         schedule = self.slot(capacity=10, start_time=clock(9, 0))
         self.hold(self.other, schedule, guests=2, duration=3, status=Booking.Status.CONFIRMED)
-        second = self.hold(self.user, schedule, guests=1, duration=1)
-        self.assertEqual(second.schedule, schedule)
+        with self.assertRaises(BookingUnavailable):
+            self.hold(self.user, schedule, guests=1, duration=1)
 
     def test_times_that_do_not_overlap_are_both_allowed(self):
         early = self.slot(capacity=10, start_time=clock(9, 0))
@@ -423,7 +423,7 @@ class AdminBookingChangeTests(ControlPanelTestCase):
         booking = self.hold(self.user, mine, guests=1, duration=1, status=Booking.Status.CONFIRMED)
         self.client.force_login(self.staff)
         response = self.client.post(self.edit_url(booking), self.edit_data(mine, guests=1, duration_hours=2))
-        self.assertContains(response, 'already reserved')
+        self.assertContains(response, 'guide is already booked')
         booking.refresh_from_db()
         self.assertEqual(booking.duration_hours, 1)
 
