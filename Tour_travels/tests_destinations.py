@@ -57,14 +57,32 @@ class DestinationPageTests(DataMixin, TestCase):
         slot = self.slot(capacity=4, days=8)
         response = self.client.get(self.destination.get_absolute_url())
         self.assertContains(response, 'Book your free visit')
-        self.assertContains(response, 'Book this hour')
+        self.assertContains(response, 'hour-chip is-free')
         self.assertContains(response, 'Tip your guide if you enjoy it')
         self.assertContains(response, f"{reverse('book_destination', args=[self.destination.slug])}?schedule={slot.pk}")
+
+    def test_the_side_card_explains_tips_and_how_to_reach_the_guide(self):
+        from .models import SiteSettings
+        site = SiteSettings.load()
+        site.contact_phone, site.contact_email = '0799 363 380', 'guide@example.com'
+        site.contact_address, site.whatsapp_number = 'Kigali, Nyarugenge', '250799363380'
+        site.save()
+        self.slot(days=8)
+        page = self.client.get(self.destination.get_absolute_url())
+        for text in ['Enjoyed your visit? Tip your guide', 'Send your tip by Mobile Money to', 'href="tel:0799363380"',
+                     'Contact your guide', 'mailto:guide@example.com', 'Kigali, Nyarugenge',
+                     'https://wa.me/250799363380', f"?place={self.destination.slug}"]:
+            self.assertContains(page, text)
+        for gone in ['Next free hour', 'Book this hour', 'Choose another hour']:
+            self.assertNotContains(page, gone)
+        booking = self.make_booking(status='confirmed')
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(booking.get_absolute_url()), 'Send your tip by Mobile Money to')
 
     def test_a_page_without_open_times_offers_contact_instead(self):
         response = self.client.get(self.destination.get_absolute_url())
         self.assertContains(response, 'No open hours right now')
-        self.assertNotContains(response, 'Book this hour')
+        self.assertNotContains(response, 'hour-chip is-free')
 
     def test_a_draft_preview_cannot_be_booked(self):
         self.slot(days=8)
@@ -72,7 +90,7 @@ class DestinationPageTests(DataMixin, TestCase):
         url = self.destination.get_absolute_url()
         self.assertEqual(self.client.get(url).status_code, 404)
         self.client.force_login(self.staff)
-        self.assertNotContains(self.client.get(url), 'Book this hour')
+        self.assertNotContains(self.client.get(url), 'hour-chip is-free')
 
     def test_next_open_time_skips_closed_full_and_past(self):
         closed = self.slot(capacity=5, days=7)
@@ -195,7 +213,7 @@ class DestinationAdministrationTests(DataMixin, TestCase):
         self.assertEqual(ScheduleRule.objects.get(destination=lake).tour_hours, 3)
         self.assertEqual(upcoming_bookable_slots(lake)[0].capacity, 6)
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(lake.get_absolute_url()), 'Book this hour')
+        self.assertContains(self.client.get(lake.get_absolute_url()), 'hour-chip is-free')
 
     def test_adding_through_the_django_admin_also_opens_its_hours(self):
         boss = type(self.staff).objects.create_superuser('boss', 'boss@example.com', 'Sup3r-Secret-pass')

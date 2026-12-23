@@ -80,11 +80,9 @@
     </div>
   {% if not is_admin_user %}
     <div class="panel">
-      <h2>Your free visit</h2>
-      <p>There is nothing to pay. You spend about {{ booking.duration_hours }} hour{{ booking.duration_hours|pluralize }} with your guide{% if extra_places %}, at {{ booking.destination.name }} and the other places you added{% endif %}.</p>
-      <p>If you enjoy it, you can tip your guide at the end. The amount is up to you. For more time together, agree it with your guide.</p>
+      <p>You spend about {{ booking.duration_hours }} hour{{ booking.duration_hours|pluralize }} with your guide{% if extra_places %}, at {{ booking.destination.name }} and the other places you added{% endif %}. For more time together, agree it with your guide.</p>
       {% if booking.destination.meeting_point %}<p><strong>Meeting point:</strong> {{ booking.destination.meeting_point }}</p>{% endif %}
-      <a class="btn btn-light" href="{% url 'contact' %}?place={{ booking.destination.slug }}">Ask us a question</a>
+      {% with destination=booking.destination %}{% include '_tip_card.html' %}{% endwith %}
     </div>
   {% endif %}
   </div>

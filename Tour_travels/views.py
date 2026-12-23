@@ -24,7 +24,7 @@ from .models import (
     Inquiry, Review, Testimonial,
 )
 from .bookings import BookingUnavailable, expire_stale_holds, set_booking_status
-from .calendar_service import booking_months, booking_statistics, hours_by_day, next_bookable_slots
+from .calendar_service import booking_months, booking_statistics, hours_by_day
 from .roles import is_admin_user
 
 
@@ -180,7 +180,6 @@ def destination_detail(request, slug):
         'booking_days': free_days,
         'booking_months': booking_months(booking_days),
         'weekday_names': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-        'next_slot': next_bookable_slots([destination.pk]).get(destination.pk) if destination.is_live else None,
         'visit_hours': visit_hours,
         'max_extra_places': MAX_EXTRA_PLACES,
         'review_page': page,

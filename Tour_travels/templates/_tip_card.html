@@ -1,0 +1,23 @@
+{# Tips and how to reach the guide. Used beside each destination and on each booking. #}
+<div class="tip-card" id="tips">
+  <span class="visit-free">Free visit</span>
+  <h3 class="tip-title">Enjoyed your visit? Tip your guide</h3>
+  <p class="tip-text">There is nothing to pay before or during the visit. At the end, if you enjoyed it, give your guide a tip.
+    You decide the amount, depending on the time you spent together and how you got on.</p>
+  {% if site.contact_phone %}
+    <a class="tip-phone" href="tel:{{ site.contact_phone|cut:' ' }}">
+      <small>Send your tip by Mobile Money to</small>
+      <strong>{{ site.contact_phone }}</strong>
+    </a>
+  {% endif %}
+  <div class="tip-contact">
+    <h4>Contact your guide</h4>
+    <ul>
+      {% if site.contact_phone %}<li><span aria-hidden="true">📞</span> <a href="tel:{{ site.contact_phone|cut:' ' }}">{{ site.contact_phone }}</a></li>{% endif %}
+      {% if site.contact_email %}<li><span aria-hidden="true">✉️</span> <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a></li>{% endif %}
+      {% if site.contact_address %}<li><span aria-hidden="true">📍</span> <span>{{ site.contact_address }}</span></li>{% endif %}
+      {% if whatsapp_number %}<li><span aria-hidden="true">💬</span> <a href="https://wa.me/{{ whatsapp_number }}" target="_blank" rel="noopener noreferrer">WhatsApp us</a></li>{% endif %}
+      <li class="tip-contact-more"><a href="{% url 'contact' %}{% if destination %}?place={{ destination.slug }}{% endif %}">Send us a message →</a></li>
+    </ul>
+  </div>
+</div>

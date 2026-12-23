@@ -192,9 +192,6 @@ html[data-theme="dark"] .star.is-full { color: var(--gold); }
 .visit-mine li div { flex: 1; min-width: 180px; }
 .visit-mine small { display: block; color: var(--muted); }
 
-.visit-card { display: flex; flex-direction: column; gap: 4px; }
-.visit-card .next-hour-time { font-size: 2.3rem; }
-.visit-card-points { list-style: none; padding: 12px 0 0; margin: 12px 0 0; border-top: 1px solid var(--line); font-size: .88rem; display: grid; gap: 6px; }
 
 @media (max-width: 650px) {
   .visit-facts { grid-template-columns: 1fr 1fr; }
@@ -212,8 +209,6 @@ html[data-theme="dark"] .visit-steps li::after { border-left-color: #2a3d35; }
 /* The page already scrolls clear of the header; this adds only the height of the section bar. */
 .attr .attr-section { scroll-margin-top: 60px; }
 
-.visit-free { align-self: flex-start; background: #e4f5ec; color: #12603f; font-weight: 800; font-size: .82rem; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }
-html[data-theme="dark"] .visit-free { background: #173d2c; color: #b8ecd0; }
 
 /* Other places for the same visit: buttons the guest switches on before choosing an hour */
 .visit-extras { background: #f4f7f5; border-radius: 16px; padding: 16px 18px; margin: 16px 0; }
@@ -276,4 +271,8 @@ html[data-theme="dark"] .book-cal-day.is-off { color: #5d6b66; border-color: #2a
   .book-cal-grid { gap: 4px; }
   .book-cal-day { min-height: 46px; border-radius: 10px; }
   .book-cal-day small { font-size: .6rem; }
+}
+
+@media (max-width: 900px) {
+  .visit-bar .btn-sm { padding: 9px 14px; }
 }

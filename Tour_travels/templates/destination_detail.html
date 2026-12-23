@@ -376,27 +376,10 @@
       </section>
     </div>
 
-    {# ---------- Booking card that stays in view ---------- #}
+    {# ---------- Tips and contact, beside the page ---------- #}
     <aside class="attr-side">
-      <div class="attr-card visit-card">
-        <span class="visit-free">Free visit</span>
-        {% if next_slot %}
-          <span class="next-hour-label">Next free hour</span>
-          <strong class="next-hour-time">{{ next_slot.start_time|time:"H:i" }}</strong>
-          <span class="next-hour-date">{{ next_slot.date|date:"l j F Y" }}</span>
-          <a class="btn btn-primary btn-block" data-book href="{% url 'book_destination' destination.slug %}?schedule={{ next_slot.pk }}">Book this hour →</a>
-          <a class="btn btn-light btn-block" style="margin-top:8px" href="#book">Choose another hour</a>
-        {% else %}
-          <p>No open hours right now.</p>
-          <a class="btn btn-primary btn-block" href="{% url 'contact' %}?place={{ destination.slug }}">Ask us about a visit</a>
-        {% endif %}
-        <ul class="visit-card-points">
-          <li>✓ Nothing to pay. Tip your guide if you enjoy it</li>
-          <li>✓ About {{ visit_hours }} hours, and you can add other places</li>
-          <li>✓ One group at a time, never shared</li>
-          <li>✓ Free to cancel up to {{ cancel_hours }} hours before</li>
-        </ul>
-        {% if destination.hours_list %}<p class="attr-card-hours"><strong>Hours:</strong> {{ destination.hours_list.0 }}</p>{% endif %}
+      <div class="attr-card">
+        {% include '_tip_card.html' %}
       </div>
     </aside>
   </div>
@@ -418,10 +401,11 @@
   {% endif %}
 </div>
 
-{# ---------- Phones: the booking button stays at the bottom of the screen ---------- #}
-{% if next_slot %}
+{# ---------- Phones: booking and tips stay at the bottom of the screen ---------- #}
+{% if booking_days %}
 <div class="visit-bar">
-  <div><small>Free visit · next hour</small><strong>{{ next_slot.date|date:"D j M" }}, {{ next_slot.start_time|time:"H:i" }}</strong></div>
+  <div><small>Free visit</small><strong>Tip your guide if you enjoy it</strong></div>
+  <a class="btn btn-light btn-sm" href="#tips">Contact</a>
   <a class="btn btn-primary" href="#book">Book</a>
 </div>
 {% endif %}

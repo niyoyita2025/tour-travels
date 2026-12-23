@@ -509,3 +509,27 @@ html[data-theme="dark"] .visit-route-line { color: #8fd6b5; }
 .visit-plan-list { margin: 0 0 12px; padding-left: 22px; }
 .visit-plan-list li { margin: 6px 0; font-weight: 700; }
 .visit-plan-list small { font-weight: 400; color: var(--muted); }
+
+/* Tips and contact card (destination sidebar and booking page) */
+.tip-card { display: flex; flex-direction: column; gap: 10px; }
+.tip-title { margin: 0; font-size: 1.2rem; line-height: 1.25; }
+.tip-text { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.55; }
+.tip-phone { display: block; border: 1.5px dashed #e3b65a; background: #fff8e8; border-radius: 14px; padding: 10px 14px; text-decoration: none; color: inherit; }
+.tip-phone small { display: block; font-size: .78rem; color: #8a6a1f; font-weight: 700; }
+.tip-phone strong { font-size: 1.35rem; letter-spacing: .02em; color: #1d2b24; }
+.tip-phone:hover { border-style: solid; }
+.tip-contact { background: #12382b; color: #e7eee9; border-radius: 16px; padding: 16px 16px 14px; }
+.tip-contact h4 { margin: 0 0 10px; color: #e6b85c; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; }
+.tip-contact ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
+.tip-contact li { display: flex; gap: 10px; align-items: flex-start; font-size: .92rem; line-height: 1.45; color: #aebdb4; min-width: 0; }
+.tip-contact li > span[aria-hidden="true"] { flex-shrink: 0; width: 20px; text-align: center; }
+.tip-contact a { color: #e7eee9; text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
+.tip-contact a:hover { text-decoration: underline; }
+.tip-contact .tip-contact-more a { color: #e6b85c; font-weight: 600; }
+.panel .tip-card { margin-top: 14px; }
+html[data-theme="dark"] .tip-phone { background: #2b2414; border-color: #8a6a1f; }
+html[data-theme="dark"] .tip-phone small { color: #e6b85c; }
+html[data-theme="dark"] .tip-phone strong { color: #f3e6c8; }
+html[data-theme="dark"] .tip-contact { background: #0d241c; }
+.visit-free { align-self: flex-start; background: #e4f5ec; color: #12603f; font-weight: 800; font-size: .82rem; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }
+html[data-theme="dark"] .visit-free { background: #173d2c; color: #b8ecd0; }
