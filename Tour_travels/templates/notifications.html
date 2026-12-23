@@ -6,7 +6,7 @@
   <div>
     <span class="kicker">Inbox</span>
     <h1>Notifications</h1>
-    <p class="adm-lead">{% if is_admin_user %}New bookings, changes, payments and messages that need your attention. Open one to go straight to it.{% else %}Booking confirmations, status changes and payment updates.{% endif %}</p>
+    <p class="adm-lead">{% if is_admin_user %}New bookings, changes and messages that need your attention. Open one to go straight to it.{% else %}Booking confirmations and status changes.{% endif %}</p>
   </div>
   {% if unread_count %}
     <form class="inline-form" method="post" action="{% url 'notifications_read_all' %}">{% csrf_token %}<button class="btn btn-light" type="submit">Mark all as read ({{ unread_count }})</button></form>
@@ -17,7 +17,7 @@
   <details class="panel adm-compose" id="compose" {% if broadcast_form.errors or request.GET.compose %}open{% endif %}>
     <summary>
       <span class="adm-compose-icon" aria-hidden="true">📣</span>
-      <span><strong>Send a message to all clients</strong><small>For news such as a closed day or a new tour. It reaches {{ client_count }} client account{{ client_count|pluralize }}.</small></span>
+      <span><strong>Send a message to all clients</strong><small>For news such as a closed day or a new place. It reaches {{ client_count }} client account{{ client_count|pluralize }}.</small></span>
       <span class="adm-compose-open">Write a message</span>
     </summary>
     <form method="post" action="{% url 'admin_broadcast' %}" novalidate data-compose>
@@ -48,7 +48,7 @@
   {% for item in page %}
     {% with t=item.title|lower %}
     <div class="adm-notif{% if not item.is_read %} is-unread{% endif %}">
-      <span class="adm-notif-icon" aria-hidden="true">{% if 'cancel' in t %}✕{% elif 'payment' in t or 'paid' in t %}💳{% elif 'message' in t or 'enquiry' in t or 'inquiry' in t %}✉{% elif 'review' in t %}★{% elif 'booking' in t or 'request' in t %}📅{% else %}🔔{% endif %}</span>
+      <span class="adm-notif-icon" aria-hidden="true">{% if 'cancel' in t %}✕{% elif 'message' in t or 'enquiry' in t or 'inquiry' in t %}✉{% elif 'review' in t %}★{% elif 'booking' in t or 'request' in t %}📅{% else %}🔔{% endif %}</span>
       <div class="adm-notif-body">
         <div class="adm-notif-top">
           <strong>{{ item.title }}</strong>

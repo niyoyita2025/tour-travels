@@ -2,13 +2,13 @@
 {% load static %}
 {% block title %}{{ destination.name }}{% endblock %}
 {% block meta_description %}{{ destination.short_text|truncatechars:150 }}{% endblock %}
-{% block body_attrs %}class="page-destinations page-attraction"{% endblock %}
+{% block body_attrs %}class="page-destinations page-attraction has-book-bar"{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'css/destination.css' %}">{% endblock %}
 
 {% block content %}
 {% comment %}
-  Attraction page, in this order: breadcrumb, title and rating, photos, a sticky section bar
-  (About, The area, Reviews), then similar places. Everything comes from this website's own data.
+  Attraction page guests book from, in this order: breadcrumb, title and rating, photos, key facts, a sticky
+  section bar (About, Book, The area, Reviews), then similar places. The booking card stays in view. Everything comes from this website's own data.
 {% endcomment %}
 <div class="container attr">
 
@@ -42,7 +42,7 @@
       <button type="button" class="attr-btn" data-save="{{ destination.slug }}" aria-pressed="false">
         <span aria-hidden="true">♡</span> <span data-save-label>Save</span>
       </button>
-      {% if review_tour %}<a class="attr-btn" href="{{ review_tour.get_absolute_url }}#write-review"><span aria-hidden="true">✎</span> Review</a>{% endif %}
+      <a class="attr-btn" href="{% if review_form %}#write-review{% else %}#reviews{% endif %}"><span aria-hidden="true">✎</span> Review</a>
     </div>
   </header>
 
@@ -58,6 +58,14 @@
     {% if photos %}<a class="attr-photo-count" href="#photos">See all photos ({{ photos|length|add:1 }})</a>{% endif %}
   </section>
 
+  {# ---------- Key facts in one row ---------- #}
+  <ul class="visit-facts" aria-label="Visit facts">
+    <li><span class="visit-fact-icon" aria-hidden="true">🎁</span><div><small>Free visit</small><strong>Tip your guide if you enjoy it</strong></div></li>
+    <li><span class="visit-fact-icon" aria-hidden="true">⏱</span><div><small>Visit length</small><strong>About {{ visit_hours }} hour{{ visit_hours|pluralize }}</strong></div></li>
+    <li><span class="visit-fact-icon" aria-hidden="true">👥</span><div><small>Group size</small><strong>{{ destination.min_guests }} to {{ destination.max_guests }} guests</strong></div></li>
+    <li><span class="visit-fact-icon" aria-hidden="true">📍</span><div><small>More than one place</small><strong>Add up to {{ max_extra_places }} others</strong></div></li>
+  </ul>
+
   {# ---------- Sticky section bar ---------- #}
   <div class="attr-bar" id="attrBar">
     <div class="attr-bar-title">
@@ -66,6 +74,7 @@
     </div>
     <nav class="attr-tabs" aria-label="Sections">
       <a href="#about" class="is-active">About</a>
+      <a href="#book">Book</a>
       <a href="#area">The area</a>
       <a href="#reviews">Reviews</a>
     </nav>
@@ -140,6 +149,89 @@
         </div>
       </section>
 
+      {# ================= Book ================= #}
+      <section class="attr-section" id="book">
+        <h2>Book your free visit</h2>
+        <p class="hours-intro">Choose a free hour. It is yours alone: one group at a time, so once a group books an hour,
+          the next guest takes the next free one.</p>
+
+        {% if booking_days %}
+          {% if popular or nearby %}
+          <div class="visit-extras" data-extras data-max="{{ max_extra_places }}" hidden>
+            <h3>Add other places to the same visit</h3>
+            <p>Optional. Your guide takes you to them in the same {{ visit_hours }} hours.</p>
+            <div class="visit-extras-list">
+              {% for place in nearby %}<button type="button" data-place="{{ place.pk }}" aria-pressed="false">{{ place.name }}</button>{% endfor %}
+              {% for place in popular %}<button type="button" data-place="{{ place.pk }}" aria-pressed="false">{{ place.name }}</button>{% endfor %}
+            </div>
+            <p class="visit-extras-note" data-extras-note aria-live="polite"></p>
+          </div>
+          {% endif %}
+
+          <h3>Pick a day and hour</h3>
+          <div class="hours-legend" aria-hidden="true">
+            <span><i class="dot free"></i>Free – tap to book</span>
+            <span><i class="dot taken"></i>Booked</span>
+            <span><i class="dot closed"></i>Passed or closed</span>
+          </div>
+          <div class="hour-days">
+            {% for day in booking_days %}
+              <div class="hour-day">
+                <div class="hour-day-head">
+                  <div>
+                    <strong>{{ day.date|date:"l j F" }}</strong>
+                    <span>{{ day.free_count }} free start time{{ day.free_count|pluralize }}{% if day.taken_count %} · {{ day.taken_count }} booked{% endif %}</span>
+                  </div>
+                  <a class="btn btn-dark btn-sm" data-book href="{{ day.next_free.book_url }}">Book {{ day.next_free.slot.start_time|time:"H:i" }}</a>
+                </div>
+                <div class="hour-grid">
+                  {% for hour in day.hours %}
+                    {% if hour.state == 'free' %}
+                      <a class="hour-chip is-free" data-book href="{{ hour.book_url }}" title="Book {{ day.date|date:'j M' }} at {{ hour.slot.start_time|time:'H:i' }}">{{ hour.slot.start_time|time:"H:i" }}</a>
+                    {% elif hour.state == 'taken' %}
+                      <span class="hour-chip is-taken" title="Already booked">{{ hour.slot.start_time|time:"H:i" }}<small>Booked</small></span>
+                    {% else %}
+                      <span class="hour-chip is-closed">{{ hour.slot.start_time|time:"H:i" }}</span>
+                    {% endif %}
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          <p class="hours-more"><a class="linkish" href="{% url 'visit_calendar' destination.slug %}">See more dates on the calendar →</a></p>
+        {% else %}
+          <div class="empty" style="padding:26px">No open hours right now. <a class="linkish" href="{% url 'contact' %}?place={{ destination.slug }}">Ask us about other dates</a>.</div>
+        {% endif %}
+
+        {% if my_bookings %}
+          <div class="visit-mine">
+            <h3>Your visits here</h3>
+            <ul>
+              {% for booking in my_bookings %}
+                <li>
+                  <div><strong>{{ booking.travel_date|date:"D j M Y" }}{% if booking.schedule %} · {{ booking.schedule.start_time|time:"H:i" }}{% endif %}</strong>
+                    <small>{{ booking.reference }} · {{ booking.guests }} guest{{ booking.guests|pluralize }}</small></div>
+                  <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
+                  <a class="linkish" href="{{ booking.get_absolute_url }}">View</a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+
+        <h3>How it works</h3>
+        <ol class="visit-steps">
+          <li><strong>Book a free hour.</strong> We confirm it by email. There is nothing to pay.</li>
+          <li><strong>Meet your guide{% if destination.meeting_point %} at {{ destination.meeting_point }}{% endif %}.</strong> You spend about {{ visit_hours }} hours together, here and at any other places you added.</li>
+          <li><strong>Tip if you enjoyed it.</strong> You decide the amount. If you would like more time together, agree it with your guide.</li>
+        </ol>
+        {% if site.booking_policy_text %}
+          <h3>Booking policy</h3>
+          <p class="visit-policy">{{ site.booking_policy_text|linebreaksbr }}</p>
+          <p><a class="linkish" href="{% url 'policy' 'booking-policy' %}">Read the full booking policy</a></p>
+        {% endif %}
+      </section>
+
       {# ================= The area ================= #}
       <section class="attr-section" id="area">
         <h2>The area</h2>
@@ -179,30 +271,11 @@
         </div>
       </section>
 
-      {% if tours %}
-      <section class="attr-section" id="tours">
-        <h2>Tours to {{ destination.name }}</h2>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Tour</th><th>Duration</th><th>Next open date</th><th></th></tr></thead>
-          <tbody>
-            {% for tour in tours %}
-              <tr>
-                <td><a class="linkish" href="{{ tour.get_absolute_url }}">{{ tour.title }}</a></td>
-                <td>{{ tour.duration_days }} day{{ tour.duration_days|pluralize }}</td>
-                <td>{% if tour.next_slot %}{{ tour.next_slot.date|date:"D j M" }} at {{ tour.next_slot.start_time|time:"H:i" }}{% else %}Ask us{% endif %}</td>
-                <td><a class="btn btn-dark btn-sm" href="{% url 'tour_calendar' tour.slug %}{% if tour.next_slot %}?date={{ tour.next_slot.date|date:'Y-m-d' }}{% endif %}">Book this tour</a></td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table></div>
-      </section>
-      {% endif %}
-
       {# ================= Reviews ================= #}
       <section class="attr-section" id="reviews">
         <div class="attr-reviews-head">
           <h2>Reviews</h2>
-          {% if review_tour %}<a class="attr-btn" href="{{ review_tour.get_absolute_url }}#write-review">Write a review</a>{% endif %}
+          {% if review_form %}<a class="attr-btn" href="#write-review">Write a review</a>{% endif %}
         </div>
 
         <div class="attr-summary">
@@ -237,14 +310,14 @@
           <article class="attr-review">
             <header>
               <span class="attr-avatar" aria-hidden="true">{{ review.user.first_name|default:review.user.username|slice:":1"|upper }}</span>
-              <div><strong>{{ review.user.first_name|default:review.user.username }}</strong><small>Toured with us: <a class="linkish" href="{{ review.package.get_absolute_url }}">{{ review.package.title }}</a></small></div>
+              <div><strong>{{ review.user.first_name|default:review.user.username }}</strong><small>Visited with us</small></div>
             </header>
             <div class="stars small">{% include '_stars.html' with value=review.rating %}</div>
             <p>{{ review.comment|linebreaksbr }}</p>
             <small class="attr-review-date">Written {{ review.created_at|date:"F j, Y" }}</small>
           </article>
         {% empty %}
-          <p class="attr-empty">No reviews yet. Guests can review a tour that visits {{ destination.name }} after their booking is confirmed.</p>
+          <p class="attr-empty">No reviews yet. Guests can review {{ destination.name }} after their booking is confirmed.</p>
         {% endfor %}
 
         {% if review_page.has_other_pages %}
@@ -254,21 +327,42 @@
             {% if review_page.has_next %}<a href="?sort={{ review_sort }}&page={{ review_page.next_page_number }}#reviews">Next ›</a>{% endif %}
           </nav>
         {% endif %}
+
+        {% if review_form %}
+          <div class="panel" id="write-review" style="margin-top:20px">
+            <h3 style="margin-top:0">Write a review</h3>
+            <form method="post" action="{% url 'review_create' destination.slug %}" novalidate>
+              {% csrf_token %}
+              <div class="form-grid">{% include '_form_fields.html' with form=review_form %}</div>
+              <div class="form-foot"><button class="btn btn-dark" type="submit">Post review</button></div>
+            </form>
+          </div>
+        {% elif user_has_reviewed %}
+          <p class="notice" style="margin-top:18px">Thank you, you have already reviewed {{ destination.name }}.</p>
+        {% endif %}
       </section>
     </div>
 
-    {# ---------- Side card: score and booking ---------- #}
+    {# ---------- Booking card that stays in view ---------- #}
     <aside class="attr-side">
-      <div class="attr-card">
-        {% if review_average %}
-          <div class="attr-card-score"><strong>{{ review_average }}</strong> <span class="stars small">{% include '_stars.html' with value=review_average %}</span></div>
-          <p>{{ review_total }} review{{ review_total|pluralize }} from our guests</p>
-        {% endif %}
-        {% if tours %}
-          <a class="btn btn-primary btn-block" href="#tours">See tours and dates</a>
+      <div class="attr-card visit-card">
+        <span class="visit-free">Free visit</span>
+        {% if next_slot %}
+          <span class="next-hour-label">Next free hour</span>
+          <strong class="next-hour-time">{{ next_slot.start_time|time:"H:i" }}</strong>
+          <span class="next-hour-date">{{ next_slot.date|date:"l j F Y" }}</span>
+          <a class="btn btn-primary btn-block" data-book href="{% url 'book_destination' destination.slug %}?schedule={{ next_slot.pk }}">Book this hour →</a>
+          <a class="btn btn-light btn-block" style="margin-top:8px" href="#book">Choose another hour</a>
         {% else %}
-          <a class="btn btn-primary btn-block" href="{% url 'contact' %}">Ask us about a visit</a>
+          <p>No open hours right now.</p>
+          <a class="btn btn-primary btn-block" href="{% url 'contact' %}?place={{ destination.slug }}">Ask us about a visit</a>
         {% endif %}
+        <ul class="visit-card-points">
+          <li>✓ Nothing to pay. Tip your guide if you enjoy it</li>
+          <li>✓ About {{ visit_hours }} hours, and you can add other places</li>
+          <li>✓ One group at a time, never shared</li>
+          <li>✓ Free to cancel up to {{ cancel_hours }} hours before</li>
+        </ul>
         {% if destination.hours_list %}<p class="attr-card-hours"><strong>Hours:</strong> {{ destination.hours_list.0 }}</p>{% endif %}
       </div>
     </aside>
@@ -290,6 +384,14 @@
   </section>
   {% endif %}
 </div>
+
+{# ---------- Phones: the booking button stays at the bottom of the screen ---------- #}
+{% if next_slot %}
+<div class="visit-bar">
+  <div><small>Free visit · next hour</small><strong>{{ next_slot.date|date:"D j M" }}, {{ next_slot.start_time|time:"H:i" }}</strong></div>
+  <a class="btn btn-primary" href="#book">Book</a>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}<script src="{% static 'js/destination.js' %}" defer></script>{% endblock %}

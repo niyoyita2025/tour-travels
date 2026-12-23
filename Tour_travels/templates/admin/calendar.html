@@ -14,10 +14,10 @@
       <h1>Booking calendar</h1>
     </div>
     <form method="get" action="{% url 'admin_calendar' %}" class="acal-filter">
-      <label for="acal-tour">Tour</label>
-      <select id="acal-tour" name="tour" class="acal-select" onchange="this.form.submit()">
-        <option value="">All tours</option>
-        {% for t in tours %}<option value="{{ t.pk }}"{% if tour and tour.pk == t.pk %} selected{% endif %}>{{ t.title }}</option>{% endfor %}
+      <label for="acal-place">Destination</label>
+      <select id="acal-place" name="place" class="acal-select" onchange="this.form.submit()">
+        <option value="">All destinations</option>
+        {% for p in places %}<option value="{{ p.pk }}"{% if place and place.pk == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
       </select>
       <input type="hidden" name="month" value="{{ cal.month_key }}">
       <noscript><button class="acal-btn" type="submit">Show</button></noscript>
@@ -29,9 +29,9 @@
     <div class="acal-main">
       <section class="acal-card" aria-labelledby="acal-month-title">
         <div class="acal-month-nav">
-          <a class="acal-nav" href="?{{ tour_query }}month={{ cal.prev }}" aria-label="Previous month">&lsaquo;</a>
+          <a class="acal-nav" href="?{{ place_query }}month={{ cal.prev }}" aria-label="Previous month">&lsaquo;</a>
           <h2 id="acal-month-title">{{ cal.month_label }}</h2>
-          <a class="acal-nav" href="?{{ tour_query }}month={{ cal.next }}" aria-label="Next month">&rsaquo;</a>
+          <a class="acal-nav" href="?{{ place_query }}month={{ cal.next }}" aria-label="Next month">&rsaquo;</a>
         </div>
 
         <ul class="acal-legend" aria-label="Colour key">
@@ -47,7 +47,7 @@
             {% for day in week %}
               {% if day.in_month %}
                 <a class="acal-day is-{{ day.status }}{% if day.is_today %} is-today{% endif %}{% if selected_day and selected_day.iso == day.iso %} is-selected{% endif %}"
-                   href="?{{ tour_query }}month={{ cal.month_key }}&amp;date={{ day.iso }}#day-details"
+                   href="?{{ place_query }}month={{ cal.month_key }}&amp;date={{ day.iso }}#day-details"
                    aria-label="{{ day.date|date:'l j F' }}, {{ day.label }}">
                   <span class="acal-num">{{ day.day }}</span>
                   <span class="acal-meta">{% if day.bookings %}{{ day.bookings|length }} booking{{ day.bookings|length|pluralize }}{% elif day.all_capacity %}{{ day.booked }}/{{ day.all_capacity }} seats{% endif %}</span>
@@ -101,7 +101,7 @@
                     <span class="status {{ b.status }}">{{ b.status_label }}</span>
                   </div>
                   <div class="acal-booking-who">
-                    {{ b.customer }} · {{ b.guests }} guest{{ b.guests|pluralize }}{% if not tour %} · {{ b.tour }}{% endif %}
+                    {{ b.customer }} · {{ b.guests }} guest{{ b.guests|pluralize }}{% if not place %} · {{ b.place }}{% endif %}
                     <small>{{ b.reference }}</small>
                   </div>
                   <div class="acal-booking-actions">
@@ -147,9 +147,9 @@
         {% endif %}
 
         <div class="acal-field">
-          <label for="{{ form.package.id_for_label }}">Tour</label>
-          {{ form.package }}
-          {{ form.package.errors }}
+          <label for="{{ form.destination.id_for_label }}">Destination</label>
+          {{ form.destination }}
+          {{ form.destination.errors }}
         </div>
 
         <div class="acal-row">

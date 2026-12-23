@@ -26,7 +26,6 @@ def site_settings(request):
         'site': site,
         'site_name': site.site_name,
         'whatsapp_number': site.whatsapp_number,
-        'payment_instructions': site.payment_instructions,
         'current_year': timezone.localdate().year,
         'hold_hours': settings.BOOKING_HOLD_HOURS,
         'cancel_hours': settings.CANCELLATION_NOTICE_HOURS,

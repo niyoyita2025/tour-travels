@@ -1,6 +1,6 @@
 """
-Hourly start times: every tour runs every hour from 08:00 to 17:00, and each hour is taken by the first group
-that books it. The next guest sees that hour as Booked and is offered the next free hour.
+Hourly start times: a destination can be booked every hour from 08:00 to 17:00. A visit lasts 3 hours, so once a
+group books an hour, the hours of its visit show as Booked and the next guest is offered the next free hour.
 """
 
 from datetime import time as clock
@@ -16,7 +16,7 @@ from django.utils import timezone
 from . import scheduling
 from .bookings import BookingUnavailable, create_booking
 from .calendar_service import hours_by_day
-from .models import ActivityLog, Booking, ScheduleRule, TourPackage, TourSchedule
+from .models import Booking, Destination, ScheduleRule, TourSchedule
 from .tests import DataMixin
 
 GUEST = {'full_name': 'Amina K', 'email': 'amina@example.com', 'phone': '+250700000000', 'country': 'Rwanda'}
@@ -25,23 +25,23 @@ GUEST = {'full_name': 'Amina K', 'email': 'amina@example.com', 'phone': '+250700
 class HourlyTimetableTests(DataMixin, TestCase):
     def setUp(self):
         cache.clear()
-        scheduling.use_hourly_timetable(self.package)
+        scheduling.use_hourly_timetable(self.destination)
         self.day = timezone.localdate() + timedelta(days=3)
 
     def hour(self, hour):
-        return TourSchedule.objects.get(package=self.package, date=self.day, start_time=clock(hour, 0))
+        return TourSchedule.objects.get(destination=self.destination, date=self.day, start_time=clock(hour, 0))
 
     def book(self, hour, user=None):
-        return create_booking(user=user or self.user, schedule=self.hour(hour), guests=2, duration_hours=1,
+        return create_booking(user=user or self.user, schedule=self.hour(hour), guests=2, duration_hours=3,
                               status=Booking.Status.CONFIRMED, **GUEST)
 
     def day_entry(self):
-        return next(day for day in hours_by_day(self.package, days=10) if day['date'] == self.day)
+        return next(day for day in hours_by_day(self.destination, days=10) if day['date'] == self.day)
 
     def test_every_hour_from_8_to_17_is_open_for_one_group(self):
-        rule = ScheduleRule.objects.get(package=self.package)
-        self.assertEqual((rule.interval_hours, rule.tour_hours), (1, 1))
-        hours = TourSchedule.objects.filter(package=self.package, date=self.day).order_by('start_time')
+        rule = ScheduleRule.objects.get(destination=self.destination)
+        self.assertEqual((rule.interval_hours, rule.tour_hours), (1, 3))
+        hours = TourSchedule.objects.filter(destination=self.destination, date=self.day).order_by('start_time')
         self.assertEqual([slot.start_time.hour for slot in hours], list(range(8, 18)))
         self.assertTrue(all(slot.group_only for slot in hours))
 
@@ -49,70 +49,53 @@ class HourlyTimetableTests(DataMixin, TestCase):
         self.book(8)
         entry = self.day_entry()
         states = {item['slot'].start_time.hour: item['state'] for item in entry['hours']}
-        self.assertEqual(states[8], 'taken')
-        self.assertEqual(states[9], 'free')
-        self.assertEqual(entry['next_free']['slot'].start_time, clock(9, 0))
+        self.assertEqual([states[h] for h in (8, 9, 10, 11)], ['taken', 'taken', 'taken', 'free'])  # a 3-hour visit
+        self.assertEqual(entry['next_free']['slot'].start_time, clock(11, 0))
 
     def test_a_second_group_cannot_take_an_hour_already_booked(self):
         self.book(10)
         with self.assertRaises(BookingUnavailable):
             self.book(10, user=self.other)
-        self.book(11, user=self.other)  # the next hour is fine
+        with self.assertRaises(BookingUnavailable):
+            self.book(12, user=self.other)  # the first group is still visiting
+        self.book(13, user=self.other)  # their three hours are over
         self.assertEqual(Booking.objects.filter(travel_date=self.day).count(), 2)
 
-    def test_the_tour_page_greys_out_booked_hours_and_links_free_ones(self):
+    def test_the_page_greys_out_booked_hours_and_links_free_ones(self):
         self.book(8)
-        page = self.client.get(self.package.get_absolute_url())
-        self.assertContains(page, 'Choose your day and hour')
+        page = self.client.get(self.destination.get_absolute_url())
+        self.assertContains(page, 'Pick a day and hour')
         self.assertContains(page, 'hour-chip is-taken')
-        self.assertContains(page, f"{reverse('book_package', args=[self.package.slug])}?schedule={self.hour(9).pk}")
+        self.assertContains(page, f"{reverse('book_destination', args=[self.destination.slug])}?schedule={self.hour(11).pk}")
         self.assertNotContains(page, f"?schedule={self.hour(8).pk}\"")
 
     def test_shared_sessions_without_bookings_are_replaced(self):
-        tour = TourPackage.objects.create(title='Old style', summary='s', description='d', price=10, max_guests=4)
-        TourSchedule.objects.create(package=tour, date=self.day, start_time=clock(9, 0), capacity=2)
-        booked = TourSchedule.objects.create(package=tour, date=self.day, start_time=clock(17, 0), capacity=2)
+        tour = Destination.objects.create(name='Old style', summary='s', description='d', max_guests=4)
+        TourSchedule.objects.create(destination=tour, date=self.day, start_time=clock(9, 0), capacity=2)
+        booked = TourSchedule.objects.create(destination=tour, date=self.day, start_time=clock(17, 0), capacity=2)
         create_booking(user=self.user, schedule=booked, guests=2, duration_hours=1,
                        status=Booking.Status.CONFIRMED, **GUEST)
         self.assertTrue(scheduling.use_hourly_timetable(tour))
         self.assertTrue(TourSchedule.objects.filter(pk=booked.pk).exists())  # a booked session is kept
-        nine = TourSchedule.objects.get(package=tour, date=self.day, start_time=clock(9, 0))
+        nine = TourSchedule.objects.get(destination=tour, date=self.day, start_time=clock(9, 0))
         self.assertTrue(nine.group_only)
 
     def test_a_tour_with_its_own_timetable_is_left_alone(self):
-        self.assertFalse(scheduling.use_hourly_timetable(self.package))
+        self.assertFalse(scheduling.use_hourly_timetable(self.destination))
 
 
-class HourlyCommandTests(DataMixin, TestCase):
-    def test_the_command_runs_once(self):
+class OpenTimesCommandTests(DataMixin, TestCase):
+    def test_the_deploy_command_opens_times_and_repeats_safely(self):
+        scheduling.use_hourly_timetable(self.destination)
+        TourSchedule.objects.all().delete()
         out = StringIO()
-        call_command('use_hourly_start_times', stdout=out)
-        self.assertIn('1 tour(s)', out.getvalue())
-        self.assertTrue(ScheduleRule.objects.filter(package=self.package).exists())
-        self.assertTrue(ActivityLog.objects.filter(action='timetable.hourly').exists())
+        call_command('open_destination_times', stdout=out)
+        count = TourSchedule.objects.filter(destination=self.destination).count()
+        self.assertGreater(count, 200)
+        call_command('open_destination_times', stdout=out)
+        self.assertEqual(TourSchedule.objects.filter(destination=self.destination).count(), count)
 
-        ScheduleRule.objects.filter(package=self.package).delete()  # staff turned the timetable off
-        again = StringIO()
-        call_command('use_hourly_start_times', stdout=again)
-        self.assertIn('already', again.getvalue())
-        self.assertFalse(ScheduleRule.objects.filter(package=self.package).exists())
-
-
-class NewTourTests(DataMixin, TestCase):
-    def test_a_tour_added_in_the_control_panel_opens_hourly_start_times(self):
-        self.client.force_login(self.staff)
-        response = self.client.get(reverse('content_new', args=['tours']))
-        form = response.context['form']
-        data = {}
-        for name, field in form.fields.items():
-            value = form.initial.get(name, field.initial)
-            if value is None or value is False:
-                continue
-            data[name] = value.pk if hasattr(value, 'pk') else value
-        data.update({'title': 'Sunset walk', 'summary': 'Evening walk', 'description': 'A walk.',
-                     'price': '20', 'min_guests': 2, 'max_guests': 6, 'duration_days': 1, 'action': 'publish'})
-        response = self.client.post(reverse('content_new', args=['tours']), data, follow=True)
-        tour = TourPackage.objects.filter(title='Sunset walk').first()
-        self.assertIsNotNone(tour, response.content.decode()[:3000])
-        self.assertTrue(ScheduleRule.objects.filter(package=tour).exists())
-        self.assertTrue(TourSchedule.objects.filter(package=tour, group_only=True).exists())
+    def test_a_place_whose_timetable_staff_stopped_stays_stopped(self):
+        call_command('open_destination_times', stdout=StringIO())
+        self.assertFalse(ScheduleRule.objects.filter(destination=self.place).exists())
+        self.assertFalse(TourSchedule.objects.filter(destination=self.place).exists())

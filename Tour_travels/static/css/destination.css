@@ -168,3 +168,77 @@ html[data-theme="dark"] .attr-photo-count { background: rgba(14, 23, 20, .92); c
 html[data-theme="dark"] .attr-sort a.is-active { background: #8fd6b5; color: #0e1714; border-color: #8fd6b5; }
 html[data-theme="dark"] .star { color: #3a4f46; }
 html[data-theme="dark"] .star.is-full { color: var(--gold); }
+
+/* ---------- Booking on the destination page: facts row, steps, own visits and the booking card ---------- */
+.visit-facts { list-style: none; padding: 0; margin: 18px 0 0; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.visit-facts li { display: flex; gap: 12px; align-items: center; background: white; border: 1px solid var(--line);
+  border-radius: 14px; padding: 12px 14px; }
+.visit-fact-icon { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+  background: #eef4f0; font-size: 1.1rem; }
+.visit-facts small { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.visit-facts strong { display: block; font-size: .93rem; color: var(--forest); line-height: 1.3; }
+
+.visit-steps { list-style: none; counter-reset: step; padding: 0; margin: 0; }
+.visit-steps li { counter-increment: step; position: relative; padding: 0 0 16px 44px; line-height: 1.55; }
+.visit-steps li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--forest); color: white; font-weight: 800; font-size: .85rem; display: grid; place-items: center; }
+.visit-steps li::after { content: ''; position: absolute; left: 13px; top: 28px; bottom: 2px; border-left: 2px solid #d5e0da; }
+.visit-steps li:last-child::after { display: none; }
+
+.visit-mine { margin-top: 22px; }
+.visit-mine ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.visit-mine li { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: white; }
+.visit-mine li div { flex: 1; min-width: 180px; }
+.visit-mine small { display: block; color: var(--muted); }
+
+.visit-card { display: flex; flex-direction: column; gap: 4px; }
+.visit-card .next-hour-time { font-size: 2.3rem; }
+.visit-card-points { list-style: none; padding: 12px 0 0; margin: 12px 0 0; border-top: 1px solid var(--line); font-size: .88rem; display: grid; gap: 6px; }
+
+@media (max-width: 650px) {
+  .visit-facts { grid-template-columns: 1fr 1fr; }
+  .visit-facts li { padding: 10px; gap: 8px; }
+  .visit-fact-icon { width: 32px; height: 32px; }
+}
+
+html[data-theme="dark"] .visit-facts li,
+html[data-theme="dark"] .visit-mine li { background: #15211d; }
+html[data-theme="dark"] .visit-fact-icon { background: #1b2924; }
+html[data-theme="dark"] .visit-facts strong { color: #8fd6b5; }
+html[data-theme="dark"] .visit-steps li::before { background: #2f7d5a; }
+html[data-theme="dark"] .visit-steps li::after { border-left-color: #2a3d35; }
+@media (min-width: 901px) { .attr .attr-card { top: 176px; } }
+/* The page already scrolls clear of the header; this adds only the height of the section bar. */
+.attr .attr-section { scroll-margin-top: 60px; }
+
+.visit-free { align-self: flex-start; background: #e4f5ec; color: #12603f; font-weight: 800; font-size: .82rem; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }
+html[data-theme="dark"] .visit-free { background: #173d2c; color: #b8ecd0; }
+
+/* Other places for the same visit: buttons the guest switches on before choosing an hour */
+.visit-extras { background: #f4f7f5; border-radius: 16px; padding: 16px 18px; margin: 16px 0; }
+.visit-extras h3 { margin-top: 0; }
+.visit-extras p { margin: 0 0 12px; color: var(--muted); font-size: .92rem; }
+.visit-extras-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.visit-extras-list button { min-height: 40px; padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: white; color: inherit; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.visit-extras-list button:hover:not(:disabled) { border-color: var(--forest); }
+.visit-extras-list button::before { content: '+ '; }
+.visit-extras-list button[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: #fff; }
+.visit-extras-list button[aria-pressed="true"]::before { content: '✓ '; }
+.visit-extras-list button:disabled { opacity: .5; cursor: not-allowed; }
+.visit-extras .visit-extras-note { margin: 12px 0 0; font-weight: 600; }
+.visit-extras-note:empty { display: none; }
+html[data-theme="dark"] .visit-extras { background: #1b2924; }
+html[data-theme="dark"] .visit-extras-list button { background: #15211d; }
+html[data-theme="dark"] .visit-extras-list button[aria-pressed="true"] { background: #8fd6b5; border-color: #8fd6b5; color: #0e1714; }
+
+/* Phones: booking bar at the bottom */
+.visit-bar { display: none; }
+@media (max-width: 900px) {
+  .visit-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: white; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0, 0, 0, .08); }
+  .visit-bar small { display: block; color: var(--muted); font-size: .76rem; }
+  .has-book-bar .site-footer { padding-bottom: 90px; }
+  .has-book-bar .assistant { bottom: 84px; }
+  html[data-theme="dark"] .visit-bar { background: #15211d; }
+}

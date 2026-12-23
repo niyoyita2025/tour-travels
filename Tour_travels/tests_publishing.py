@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from .models import FAQ, Destination, DestinationPhoto, Publishable, Testimonial, TourPackage
+from .models import FAQ, DestinationPhoto, Publishable, Testimonial, Destination
 from .tests import DataMixin
 
 
@@ -116,8 +116,8 @@ class PublishingWorkflowTests(DataMixin, TestCase):
         self.assertFalse(FAQ.objects.filter(pk=faq.pk).exists())
 
     def test_lists_show_status_preview_publish_and_delete_controls(self):
-        page = self.client.get(reverse('content_list', args=['tours'])).content.decode()
-        for text in ['Status', 'Unpublish', 'View ↗', '>Delete</a>', 'Search tours']:
+        page = self.client.get(reverse('content_list', args=['destinations'])).content.decode()
+        for text in ['Status', 'Unpublish', 'View ↗', '>Delete</a>', 'Search destinations']:
             self.assertIn(text, page)
 
 
@@ -152,8 +152,8 @@ class GalleryUploadTests(DataMixin, TestCase):
         self.assertNotContains(self.client.get(self.destination.get_absolute_url()), photo.image.url)
 
     def test_upload_without_files_shows_an_error(self):
-        response = self.client.post(reverse('content_gallery_upload', args=['tour_photos']),
-                                    {'package': self.package.pk})
+        response = self.client.post(reverse('content_gallery_upload', args=['destination_photos']),
+                                    {'destination': self.destination.pk})
         self.assertContains(response, 'Choose at least one photo.')
 
 
@@ -181,7 +181,7 @@ class PermissionTests(DataMixin, TestCase):
         self.assertTrue(faq.is_active)
 
     def test_status_of_existing_content(self):
-        hidden = TourPackage.objects.create(title='Old', summary='s', description='d', price=1, is_active=False)
+        hidden = Destination.objects.create(name='Old', summary='s', description='d', is_active=False)
         self.assertEqual(hidden.publish_status, Publishable.DRAFT)
         hidden.is_active = True
         hidden.save()

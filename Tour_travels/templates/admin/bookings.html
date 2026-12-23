@@ -31,7 +31,7 @@
   <input type="hidden" name="status" value="{{ status }}">
   <div class="field adm-filter-search">
     <label for="q">Search</label>
-    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Reference, name, email, phone or tour">
+    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Reference, name, email, phone or destination">
   </div>
   <div class="field">
     <label for="when">Travel day</label>
@@ -62,13 +62,11 @@
             <h3>{{ booking.full_name }}</h3>
             <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
           </div>
-          <p class="adm-tour">{{ booking.package.title }}{% if booking.destination %} · visiting {{ booking.destination.name }}{% endif %}</p>
+          <p class="adm-tour">{{ booking.destination.name }}{% with extras=booking.extra_places.all %}{% if extras %} · also {% for place in extras %}{{ place.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% endwith %}</p>
           <ul class="adm-facts">
             <li><span>Guests</span>{{ booking.guests }}</li>
             <li><span>Length</span>{{ booking.duration_hours }} hour{{ booking.duration_hours|pluralize }}</li>
             <li><span>Reference</span><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></li>
-            <li><span>Payment</span><span class="status {{ booking.payment_status }}">{{ booking.get_payment_status_display }}</span></li>
-            <li><span>Total</span>USD {{ booking.total_price }}</li>
           </ul>
           <p class="adm-contact">
             <a href="mailto:{{ booking.email }}">{{ booking.email }}</a>

@@ -19,19 +19,15 @@
   <div class="stat"><span>Bookings</span><strong>{{ data.summary.bookings }}</strong></div>
   <div class="stat"><span>Guests</span><strong>{{ data.summary.guests }}</strong></div>
   <div class="stat"><span>Average group</span><strong>{{ data.summary.average_group }}</strong></div>
-  <div class="stat"><span>Confirmed and completed</span><strong>USD {{ data.summary.revenue|floatformat:2 }}</strong></div>
+  <div class="stat"><span>Confirmed and completed</span><strong>{{ data.summary.confirmed }}</strong></div>
 </div>
 
 <div class="layout-2" style="margin-top:18px">
   <section class="panel">
-    <h2>Popular tours</h2>
-    {% for t in data.popular_tours %}
-      <div class="notif"><strong>{{ t.name }}</strong><small>{{ t.guests }} guests in {{ t.bookings }} booking{{ t.bookings|pluralize }}</small></div>
-    {% empty %}<p style="color:var(--muted)">No bookings in this period yet.</p>{% endfor %}
-    <h2 style="margin-top:22px">Popular destinations</h2>
+    <h2>Popular destinations</h2>
     {% for d in data.popular_destinations %}
       <div class="notif"><strong>{{ d.name }}</strong><small>{{ d.guests }} guests in {{ d.bookings }} booking{{ d.bookings|pluralize }}</small></div>
-    {% empty %}<p style="color:var(--muted)">No destinations were chosen on bookings in this period.</p>{% endfor %}
+    {% empty %}<p style="color:var(--muted)">No bookings in this period yet.</p>{% endfor %}
   </section>
 
   <section class="panel">
@@ -87,10 +83,10 @@
   <h2>Recommended dates</h2>
   <p style="color:var(--muted)">Only dates the calendar reports as bookable are listed, ranked by how often that weekday and start time were booked. Seats shown are seats left now. Recommendations never add capacity.</p>
   <div class="table-wrap"><table>
-    <thead><tr><th>Tour</th><th>Date</th><th>Starts</th><th>Seats left</th><th>Why</th></tr></thead>
+    <thead><tr><th>Destination</th><th>Date</th><th>Starts</th><th>Seats left</th><th>Why</th></tr></thead>
     <tbody>
       {% for r in data.recommendations %}
-        <tr><td>{{ r.tour }}</td><td>{{ r.date|date:"D j M Y" }}</td><td>{{ r.start }}</td><td>{{ r.seats_left }}</td><td>{{ r.note }}</td></tr>
+        <tr><td>{{ r.place }}</td><td>{{ r.date|date:"D j M Y" }}</td><td>{{ r.start }}</td><td>{{ r.seats_left }}</td><td>{{ r.note }}</td></tr>
       {% empty %}<tr><td colspan="5" style="color:var(--muted)">No bookable dates in the next 60 days.</td></tr>{% endfor %}
     </tbody>
   </table></div>

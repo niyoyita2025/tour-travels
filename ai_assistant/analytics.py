@@ -1,7 +1,7 @@
 """
 Booking analytics for administrators.
 
-Everything here is an aggregate over the bookings already stored on the website: totals, popular tours and
+Everything here is an aggregate over the bookings already stored on the website: totals, popular
 destinations, demand by weekday, start time and month, and a simple forecast. No names, e-mail addresses or
 phone numbers are read or returned.
 
@@ -19,10 +19,10 @@ from django.conf import settings
 from django.utils import timezone
 
 from Tour_travels.calendar_service import effective_remaining, upcoming_bookable_slots
-from Tour_travels.models import Booking, TourPackage
+from Tour_travels.models import Booking, Destination
 
 DEMAND_STATUSES = (Booking.Status.PENDING, Booking.Status.CONFIRMED, Booking.Status.COMPLETED)
-REVENUE_STATUSES = (Booking.Status.CONFIRMED, Booking.Status.COMPLETED)
+CONFIRMED_STATUSES = (Booking.Status.CONFIRMED, Booking.Status.COMPLETED)
 WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 HIGH_DEMAND = 1.25   # a month with 25% more guests than an average month
 LOW_DEMAND = 0.75    # a month with 25% fewer
@@ -33,7 +33,7 @@ def demand_bookings(days=180):
     today = timezone.localdate()
     return (Booking.objects
             .filter(status__in=DEMAND_STATUSES, travel_date__gte=today - timedelta(days=days))
-            .select_related('package', 'destination', 'schedule'))
+            .select_related('destination', 'schedule'))
 
 
 def _share(part, whole):
@@ -47,26 +47,14 @@ def summary(days=180):
         'bookings': len(bookings),
         'guests': guests,
         'average_group': round(guests / len(bookings), 1) if bookings else 0,
-        'revenue': float(sum(b.total_price for b in bookings if b.status in REVENUE_STATUSES)),
+        'confirmed': sum(1 for b in bookings if b.status in CONFIRMED_STATUSES),
     }
 
 
-def popular_tours(days=180, limit=5):
-    rows = defaultdict(lambda: {'name': '', 'bookings': 0, 'guests': 0})
-    for booking in demand_bookings(days):
-        row = rows[booking.package_id]
-        row['name'] = booking.package.title
-        row['bookings'] += 1
-        row['guests'] += booking.guests
-    return sorted(rows.values(), key=lambda r: (-r['guests'], -r['bookings'], r['name']))[:limit]
-
-
 def popular_destinations(days=180, limit=5):
-    """Destinations the clients chose on their booking. Bookings that named none are not ranked."""
+    """Destinations by the number of guests who booked them."""
     rows = defaultdict(lambda: {'name': '', 'bookings': 0, 'guests': 0})
     for booking in demand_bookings(days):
-        if booking.destination_id is None:
-            continue
         row = rows[booking.destination_id]
         row['name'] = booking.destination.name
         row['bookings'] += 1
@@ -185,14 +173,14 @@ def recommend_schedules(limit=8, days=60):
     start_share = {row['start']: row['share'] for row in start_time_pattern(180)}
     low_seats = settings.LIMITED_SEATS_THRESHOLD
     candidates = []
-    for package in TourPackage.objects.filter(is_active=True):
-        for slot in upcoming_bookable_slots(package, limit=60, days=days):
+    for destination in Destination.objects.filter(is_active=True):
+        for slot in upcoming_bookable_slots(destination, limit=60, days=days):
             score = (weekday_share.get(WEEKDAYS[slot.date.weekday()], 0)
                      + start_share.get(slot.start_time.strftime('%H:%M'), 0))
             seats = effective_remaining(slot)
             note = 'Popular day and time, few seats left' if score >= 40 and seats <= low_seats else (
                 'Popular day and time' if score >= 40 else 'Seats available')
-            candidates.append({'tour': package.title, 'date': slot.date, 'start': slot.start_time.strftime('%H:%M'),
+            candidates.append({'place': destination.name, 'date': slot.date, 'start': slot.start_time.strftime('%H:%M'),
                                'seats_left': seats, 'score': round(score, 1), 'note': note})
     candidates.sort(key=lambda row: (-row['score'], row['date'], row['start']))
     return candidates[:limit]
@@ -207,7 +195,7 @@ def capacity_suggestions(days=180):
     if not popular:
         return []
     open_times = set()
-    for package in TourPackage.objects.filter(is_active=True):
-        for slot in upcoming_bookable_slots(package, limit=200, days=60):
+    for destination in Destination.objects.filter(is_active=True):
+        for slot in upcoming_bookable_slots(destination, limit=200, days=60):
             open_times.add(slot.start_time.strftime('%H:%M'))
     return [start for start in popular if start not in open_times]

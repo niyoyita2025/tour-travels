@@ -20,11 +20,11 @@ class AttractionPageTests(DataMixin, TestCase):
         self.destination.save()
 
     def review(self, user, rating, comment):
-        return Review.objects.create(package=self.package, user=user, rating=rating, comment=comment)
+        return Review.objects.create(destination=self.destination, user=user, rating=rating, comment=comment)
 
     def test_sections_appear_in_order(self):
         page = self.client.get(self.destination.get_absolute_url()).content.decode()
-        order = ['attr-crumbs', '<h1>', 'attr-photos', 'id="attrBar"', 'id="about"', 'Things to know',
+        order = ['attr-crumbs', '<h1>', 'attr-photos', 'visit-facts', 'id="attrBar"', 'id="about"', 'Things to know', 'id="book"',
                  'id="area"', 'id="reviews"']
         positions = [page.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions))
@@ -32,7 +32,7 @@ class AttractionPageTests(DataMixin, TestCase):
                      'href="https://kgm.rw/"', 'tel:+250788000000', 'Open in Google Maps']:
             self.assertIn(text, page)
 
-    def test_rating_summary_breakdown_and_highlights_come_from_tour_reviews(self):
+    def test_rating_summary_breakdown_and_highlights_come_from_its_reviews(self):
         self.review(self.user, 5, 'Deeply moving and well explained.')
         self.review(self.other, 4, 'Important visit.')
         self.review(self.staff, 2, 'Too short for us.')
@@ -70,15 +70,18 @@ class AttractionPageTests(DataMixin, TestCase):
         far = Destination.objects.create(name='Lake Kivu', location='Rubavu', description='x')
         Destination.objects.create(name='Hidden Place', location='Kigali', description='x', is_active=False)
         response = self.client.get(self.destination.get_absolute_url())
-        self.assertEqual(response.context['nearby'], [near])
+        self.assertIn(near, response.context['nearby'])
+        self.assertNotIn(far, response.context['nearby'])
         self.assertIn(far, response.context['popular'])
         self.assertContains(response, 'Best nearby')
         self.assertContains(response, 'Also popular with travellers')
         self.assertNotContains(response, 'Hidden Place')
 
-    def test_write_a_review_links_to_a_tour_that_visits(self):
-        response = self.client.get(self.destination.get_absolute_url())
-        self.assertContains(response, f'{self.package.get_absolute_url()}#write-review')
+    def test_the_review_form_is_offered_after_a_confirmed_booking(self):
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(self.destination.get_absolute_url()), 'id="write-review"')
+        self.make_booking(status='confirmed')
+        self.assertContains(self.client.get(self.destination.get_absolute_url()), 'id="write-review"')
 
     def test_staff_can_fill_hours_and_contact_in_the_form(self):
         self.client.force_login(self.staff)

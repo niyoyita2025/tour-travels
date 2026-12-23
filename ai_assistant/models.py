@@ -2,8 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-GREETING = ('Hello! I can help you find destinations and tours, check open dates, '
-            'and explain how booking works.')
+GREETING = ('Hello! I can help you choose a place to visit, check free dates, '
+            'and explain how your free visit works.')
 
 
 class AssistantConfig(models.Model):

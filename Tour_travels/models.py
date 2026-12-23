@@ -1,6 +1,5 @@
 import secrets
 from datetime import datetime, time, timedelta
-from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -8,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.validators import FileExtensionValidator, MaxLengthValidator, MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Avg, CheckConstraint, F, Q, Sum, UniqueConstraint
+from django.db.models import Avg, CheckConstraint, F, Q, UniqueConstraint
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.urls import reverse
@@ -104,24 +103,6 @@ class Publishable(models.Model):
         return Q()
 
 
-class Category(models.Model):
-    name = models.CharField(max_length=80, unique=True)
-    slug = models.SlugField(max_length=100, unique=True, blank=True)
-    description = models.TextField(blank=True)
-
-    class Meta:
-        ordering = ['name']
-        verbose_name_plural = 'categories'
-
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = unique_slug(self, self.name)
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.name
-
-
 class Destination(Publishable):
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=140, unique=True, blank=True)
@@ -150,6 +131,13 @@ class Destination(Publishable):
         help_text='A Google Maps link for this place. Leave blank to use an automatic map search.')
     image = models.ImageField(upload_to='destinations/', blank=True, validators=IMAGE_VALIDATORS)
     image_url = models.URLField(blank=True, help_text='Optional web address of a photo, used when no image is uploaded.')
+    # Booking: guests book this place directly. The start times are in its timetable (ScheduleRule).
+    meeting_point = models.CharField(max_length=160, blank=True,
+                                     help_text='Where the guide meets guests. Leave blank to agree it with each group.')
+    min_guests = models.PositiveSmallIntegerField(
+        'smallest group', default=2, validators=[MinValueValidator(1)],
+        help_text='Bookings for fewer guests are refused.')
+    max_guests = models.PositiveSmallIntegerField('largest group', default=8, validators=[MinValueValidator(1)])
     is_featured = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -204,6 +192,15 @@ class Destination(Publishable):
     def has_contact(self):
         return bool(self.website or self.phone or self.email)
 
+    @property
+    def average_rating(self):
+        value = self.reviews.filter(is_published=True).aggregate(avg=Avg('rating'))['avg']
+        return round(value, 1) if value else None
+
+    @property
+    def review_count(self):
+        return self.reviews.filter(is_published=True).count()
+
 
 def _lines(text):
     return [line.strip() for line in (text or '').splitlines() if line.strip()]
@@ -225,118 +222,26 @@ class DestinationPhoto(Publishable):
         return f'{self.destination}: {self.caption or "photo"}'
 
 
-class TourPackage(Publishable):
-    title = models.CharField(max_length=150)
-    slug = models.SlugField(max_length=170, unique=True, blank=True)
-    category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='packages')
-    destinations = models.ManyToManyField(
-        Destination, blank=True, related_name='packages',
-        help_text='Every place this tour visits. The tour is offered on each of these destination pages.')
-    auto_for = models.OneToOneField(
-        Destination, on_delete=models.SET_NULL, null=True, blank=True, related_name='auto_tour',
-        help_text='The destination this bookable tour was created for automatically. Empty for tours made by hand.')
-    summary = models.CharField(max_length=200)
-    description = models.TextField()
-    highlights = models.TextField(blank=True, help_text='One highlight per line.')
-    itinerary = models.TextField(blank=True, help_text='One step per line, for example "09:00 Meet at the hotel".')
-    start_location = models.CharField('starting point', max_length=160, blank=True)
-    end_location = models.CharField('ending point', max_length=160, blank=True)
-    included = models.TextField("what's included", blank=True, help_text='One item per line.')
-    excluded = models.TextField('not included', blank=True, help_text='One item per line.')
-    cancellation_policy = models.TextField(blank=True, help_text='Leave blank to use the general booking policy.')
-    travel_instructions = models.TextField('important travel instructions', blank=True,
-                                           help_text='What to bring, what to wear, meeting details.')
-    price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0'))],
-                                help_text='Price per guest, in USD.')
-    duration_days = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
-    min_guests = models.PositiveSmallIntegerField(
-        default=2, validators=[MinValueValidator(1)],
-        help_text='Smallest group a client can book. Every tour takes at least 2 guests. Bookings below this are refused.')
-    max_guests = models.PositiveSmallIntegerField(default=10, validators=[MinValueValidator(1)])
-    image = models.ImageField(upload_to='packages/', blank=True, validators=IMAGE_VALIDATORS)
-    image_url = models.URLField(blank=True, help_text='Optional web address of a photo, used when no image is uploaded.')
-    is_featured = models.BooleanField(default=False)
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['title']
-
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = unique_slug(self, self.title)
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.title
-
-    def get_absolute_url(self):
-        return reverse('package_detail', args=[self.slug])
-
-    @property
-    def photo_url(self):
-        return self.image.url if self.image else self.image_url
-
-    @property
-    def highlight_list(self):
-        return _lines(self.highlights)
-
-    @property
-    def itinerary_list(self):
-        return _lines(self.itinerary)
-
-    @property
-    def included_list(self):
-        return _lines(self.included)
-
-    @property
-    def excluded_list(self):
-        return _lines(self.excluded)
-
-    @property
-    def average_rating(self):
-        value = self.reviews.filter(is_published=True).aggregate(avg=Avg('rating'))['avg']
-        return round(value, 1) if value else None
-
-    @property
-    def review_count(self):
-        return self.reviews.filter(is_published=True).count()
-
-
-class TourPhoto(Publishable):
-    """Extra photographs for a tour's gallery. The main photo stays on the tour itself."""
-    package = models.ForeignKey(TourPackage, on_delete=models.CASCADE, related_name='photos', verbose_name='tour')
-    image = models.ImageField(upload_to='packages/gallery/', validators=IMAGE_VALIDATORS)
-    caption = models.CharField(max_length=200, blank=True)
-    order = models.PositiveSmallIntegerField(default=0)
-    is_active = models.BooleanField('shown', default=True)
-
-    class Meta:
-        ordering = ['package__title', 'order', 'id']
-        verbose_name = 'tour photo'
-
-    def __str__(self):
-        return f'{self.package}: {self.caption or "photo"}'
-
-
 def generate_reference():
     return 'ER' + secrets.token_hex(3).upper()
 
 
-# Booking statuses that hold seats on a tour slot. Cancelled, expired and completed
+# Booking statuses that hold seats on a start time. Cancelled, expired and completed
 # bookings release their seats.
 HOLDING_STATUSES = ('pending', 'confirmed')
 MAX_BOOKING_HOURS = 12
+VISIT_HOURS = 3        # the usual length of one visit, shared by every place on the booking
+MAX_EXTRA_PLACES = 3   # other places a guest can add to one visit, so each still gets enough time
 
 
 class TourSchedule(models.Model):
     """
-    One bookable departure: a tour on a date at a start time, with a maximum
-    number of clients. seats_booked is kept in step with bookings by
+    One bookable start time: a destination on a date and hour, with a maximum
+    number of guests. seats_booked is kept in step with bookings by
     bookings.py, and a database constraint stops it ever exceeding capacity.
     """
 
-    package = models.ForeignKey(TourPackage, on_delete=models.PROTECT, related_name='schedules')
+    destination = models.ForeignKey(Destination, on_delete=models.CASCADE, related_name='schedules')
     date = models.DateField()
     start_time = models.TimeField(default=time(9, 0))
     capacity = models.PositiveSmallIntegerField(
@@ -348,19 +253,20 @@ class TourSchedule(models.Model):
     is_open = models.BooleanField(default=True, help_text='Untick to close this slot to new bookings.')
     group_only = models.BooleanField(
         default=False, editable=False,
-        help_text='Set for start times made by a tour timetable: one group per start time.')
+        help_text='Set for start times made by a timetable: one group per start time.')
     notes = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['date', 'start_time']
+        verbose_name = 'visit time'
         constraints = [
-            UniqueConstraint(fields=['package', 'date', 'start_time'], name='unique_tour_slot'),
+            UniqueConstraint(fields=['destination', 'date', 'start_time'], name='unique_visit_slot'),
             CheckConstraint(condition=Q(seats_booked__lte=F('capacity')), name='seats_never_exceed_capacity'),
         ]
 
     def __str__(self):
-        return f'{self.package.title} · {self.date:%d %b %Y} {self.start_time:%H:%M}'
+        return f'{self.destination.name} · {self.date:%d %b %Y} {self.start_time:%H:%M}'
 
     @property
     def seats_remaining(self):
@@ -383,24 +289,24 @@ class TourSchedule(models.Model):
 
 class ScheduleRule(models.Model):
     """
-    An automatic timetable for one tour. Start times run from default_start every interval_hours
-    up to last_start, on the operating days. Each start time takes one group, a group is on tour for
+    An automatic timetable for one destination. Start times run from default_start every interval_hours
+    up to last_start, on the operating days. Each start time takes one group, a visit lasts
     tour_hours (later starts that would overlap it are not offered), and one date holds at most
-    daily_capacity guests. The group sizes are set on the tour itself (TourPackage).
-    Tours without a rule keep their hand-made dates.
+    daily_capacity guests. The group sizes are set on the destination itself.
+    Destinations without a rule keep their hand-made dates.
     """
 
-    package = models.OneToOneField(TourPackage, on_delete=models.CASCADE, related_name='schedule_rule')
+    destination = models.OneToOneField(Destination, on_delete=models.CASCADE, related_name='schedule_rule')
     default_start = models.TimeField(default=time(8, 0), help_text='The first start time of the day.')
     last_start = models.TimeField(default=time(17, 0), help_text='The latest start time of the day.')
     interval_hours = models.PositiveSmallIntegerField(
-        default=3, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
+        default=1, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
         help_text='Hours from one start time to the next.')
     tour_hours = models.PositiveSmallIntegerField(
-        default=3, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
-        help_text='How long one group is on tour. Every booking uses this length.')
+        default=VISIT_HOURS, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
+        help_text='How long one visit lasts. Every booking uses this length.')
     operating_days = models.CharField(
-        max_length=20, default='0,1,2,3,4,5,6', help_text='Days the tour runs. Monday is 0, Sunday is 6.')
+        max_length=20, default='0,1,2,3,4,5,6', help_text='Days the place can be visited. Monday is 0, Sunday is 6.')
     daily_capacity = models.PositiveSmallIntegerField(
         default=24, validators=[MinValueValidator(1)],
         help_text='Most guests on one date, across all of its start times.')
@@ -409,7 +315,7 @@ class ScheduleRule(models.Model):
         help_text='How many days ahead dates are opened.')
 
     def __str__(self):
-        return f'Timetable for {self.package.title}' if self.package_id else 'Tour timetable'
+        return f'Timetable for {self.destination.name}' if self.destination_id else 'Timetable'
 
     def clean(self):
         super().clean()
@@ -439,37 +345,27 @@ class Booking(models.Model):
         COMPLETED = 'completed', 'Completed'
         EXPIRED = 'expired', 'Expired (not confirmed in time)'
 
-    class PaymentStatus(models.TextChoices):
-        UNPAID = 'unpaid', 'Unpaid'
-        PARTIAL = 'partial', 'Partially paid'
-        PAID = 'paid', 'Paid'
-        VERIFIED = 'verified', 'Payment verified'
-
     reference = models.CharField(max_length=12, unique=True, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='bookings')
-    package = models.ForeignKey(TourPackage, on_delete=models.PROTECT, related_name='bookings')
-    destination = models.ForeignKey(
-        Destination, on_delete=models.SET_NULL, null=True, blank=True, related_name='bookings',
-        help_text='The destination the client chose to visit on this tour.')
+    destination = models.ForeignKey(Destination, on_delete=models.PROTECT, related_name='bookings',
+                                    help_text='The place the guest booked. The visit starts here.')
+    extra_places = models.ManyToManyField(
+        Destination, blank=True, related_name='extra_bookings',
+        help_text='Other places the guest would like to see during the same visit.')
     schedule = models.ForeignKey(
         TourSchedule, on_delete=models.PROTECT, null=True, blank=True, related_name='bookings',
-        help_text='Tour date and time slot. Empty only for bookings made before the booking calendar existed.')
+        help_text='Date and start time. Empty only for bookings made before the booking calendar existed.')
     travel_date = models.DateField()
     guests = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     duration_hours = models.PositiveSmallIntegerField(
-        default=2, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
-        help_text='How many hours the client wants to spend on the tour, starting at the chosen time.')
+        default=VISIT_HOURS, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
+        help_text='How long the visit lasts, starting at the chosen time.')
     full_name = models.CharField(max_length=150)
     email = models.EmailField()
     phone = models.CharField(max_length=30)
     country = models.CharField(max_length=80)
     special_requests = models.TextField(blank=True)
-    total_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'), editable=False,
-                                      help_text='Price snapshot taken when the booking was made.')
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
-    payment_status = models.CharField(
-        max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.UNPAID,
-        help_text='Set by staff after payment is agreed and received outside the website.')
     expires_at = models.DateTimeField(
         null=True, blank=True,
         help_text='A pending request not confirmed by this time is released so the seats can be sold again.')
@@ -477,7 +373,7 @@ class Booking(models.Model):
                                             help_text='When the reminder email for this booking was sent.')
     review_requested_at = models.DateTimeField(
         null=True, blank=True, editable=False,
-        help_text='When the guest was asked to review this tour after it took place.')
+        help_text='When the guest was asked to review this place after the visit.')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -490,14 +386,14 @@ class Booking(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.reference} – {self.package.title}'
+        return f'{self.reference} – {self.destination.name}'
 
     def clean(self):
         super().clean()
-        if self.package_id and self.guests and self.guests < self.package.min_guests:
-            raise ValidationError(f'This tour needs at least {self.package.min_guests} guests.')
-        if self.package_id and self.guests and self.guests > self.package.max_guests:
-            raise ValidationError(f'This tour allows at most {self.package.max_guests} guests.')
+        if self.destination_id and self.guests and self.guests < self.destination.min_guests:
+            raise ValidationError(f'Bookings here need at least {self.destination.min_guests} guests.')
+        if self.destination_id and self.guests and self.guests > self.destination.max_guests:
+            raise ValidationError(f'Bookings here allow at most {self.destination.max_guests} guests.')
         if self._state.adding and self.travel_date and self.travel_date < timezone.localdate():
             raise ValidationError({'travel_date': 'Choose a date in the future.'})
 
@@ -507,24 +403,7 @@ class Booking(models.Model):
             while Booking.objects.filter(reference=reference).exists():
                 reference = generate_reference()
             self.reference = reference
-        if self._state.adding:
-            self.total_price = self.package.price * self.guests
         super().save(*args, **kwargs)
-
-    @property
-    def amount_paid(self):
-        """Total of the payments recorded against this booking (see Payment)."""
-        total = self.payments.aggregate(s=Sum('amount'))['s']
-        return total or Decimal('0')
-
-    @property
-    def balance_due(self):
-        return max(self.total_price - self.amount_paid, Decimal('0'))
-
-    @property
-    def payment_state(self):
-        """Kept for templates. The status itself is set by staff in payment_status."""
-        return self.payment_status
 
     @property
     def is_upcoming(self):
@@ -554,49 +433,16 @@ class Booking(models.Model):
 
     @property
     def can_cancel(self):
-        """Cancellation policy: allowed while pending or confirmed, until the notice period before the tour."""
+        """Cancellation policy: allowed while pending or confirmed, until the notice period before the visit."""
         return self.status in (self.Status.PENDING, self.Status.CONFIRMED) and timezone.now() < self.cancellation_deadline
 
     def get_absolute_url(self):
         return reverse('booking_detail', args=[self.reference])
 
 
-class Payment(models.Model):
-    """
-    A payment recorded by staff against a booking (a ledger entry).
-
-    Clients pay directly with the tour operator, through mobile money or another
-    agreed method outside the website. No payment is taken online, and no card
-    data is stored. Staff record what was received and set the booking's
-    payment_status. A future payment gateway would add its own rows here
-    without changing the booking flow.
-    """
-
-    class Method(models.TextChoices):
-        BANK_TRANSFER = 'bank_transfer', 'Bank transfer'
-        MOBILE_MONEY = 'mobile_money', 'Mobile money'
-        CASH = 'cash', 'Cash'
-        OTHER = 'other', 'Other agreed method'
-
-    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name='payments')
-    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
-    method = models.CharField(max_length=20, choices=Method.choices, default=Method.MOBILE_MONEY)
-    transaction_reference = models.CharField(max_length=100, blank=True)
-    note = models.CharField(max_length=255, blank=True)
-    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
-                                    related_name='recorded_payments')
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['-created_at']
-
-    def __str__(self):
-        return f'{self.booking.reference}: USD {self.amount} ({self.get_method_display()})'
-
-
 class Review(Publishable):
     PUBLISH_FIELD = 'is_published'
-    package = models.ForeignKey(TourPackage, on_delete=models.CASCADE, related_name='reviews')
+    destination = models.ForeignKey(Destination, on_delete=models.CASCADE, related_name='reviews')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reviews')
     rating = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)])
@@ -607,11 +453,11 @@ class Review(Publishable):
     class Meta:
         ordering = ['-created_at']
         constraints = [
-            models.UniqueConstraint(fields=['package', 'user'], name='one_review_per_user_per_package'),
+            models.UniqueConstraint(fields=['destination', 'user'], name='one_review_per_user_per_destination'),
         ]
 
     def __str__(self):
-        return f'{self.rating}★ {self.package.title} by {self.user}'
+        return f'{self.rating}★ {self.destination.name} by {self.user}'
 
 
 class StoredFile(models.Model):
@@ -621,7 +467,7 @@ class StoredFile(models.Model):
     them in the same PostgreSQL database as everything else. See storage.py and media_views.py.
     """
 
-    name = models.CharField(max_length=255, unique=True, help_text='The path used in the site address, e.g. packages/tour.jpg.')
+    name = models.CharField(max_length=255, unique=True, help_text='The path used in the site address, e.g. destinations/market.jpg.')
     content_type = models.CharField(max_length=100, default='application/octet-stream')
     size = models.PositiveIntegerField(default=0)
     data = models.BinaryField()
@@ -635,7 +481,7 @@ class Inquiry(models.Model):
     name = models.CharField(max_length=150)
     email = models.EmailField()
     phone = models.CharField(max_length=30, blank=True)
-    package = models.ForeignKey(TourPackage, on_delete=models.SET_NULL, null=True, blank=True, related_name='inquiries')
+    destination = models.ForeignKey(Destination, on_delete=models.SET_NULL, null=True, blank=True, related_name='inquiries')
     message = models.TextField(max_length=2000)
     is_resolved = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -694,7 +540,7 @@ class SiteSettings(models.Model):
         'booking and cancellation policy', blank=True,
         default='Your booking is a request until we confirm it. Pending requests hold your seats for a short time. '
                 'You can cancel a booking from your account up to the notice period shown on your booking. '
-                'Payment is arranged directly with us.')
+                'The visit is free: you tip your guide at the end if you enjoyed it.')
     # Email notification settings
     email_staff_on_booking = models.BooleanField(
         'email staff about new bookings, cancellations and messages', default=True)
@@ -703,7 +549,7 @@ class SiteSettings(models.Model):
         'send reminders this many hours before', default=24,
         validators=[MinValueValidator(1), MaxValueValidator(168)])
     send_review_requests = models.BooleanField(
-        'ask guests to review a tour after it takes place', default=True)
+        'ask guests to review a place after their visit', default=True)
     footer_tagline = models.TextField(
         default="Local guided experiences that help international visitors discover Kigali's history, culture and everyday life.")
 
@@ -720,7 +566,7 @@ class SiteSettings(models.Model):
     about_text = models.TextField(default="Rwanda is a country of remarkable history, vibrant communities and beautiful hills. We help visitors discover the stories behind the places and experience everyday life in Kigali.\n\nMemorial visits are handled with care and respect. Your guide can help connect each place to Rwanda's history and to Rwanda today.")
 
     contact_intro = models.TextField(default='Tell us about your trip: the places you want to see, your dates and the size of your group.')
-    booking_notice = models.TextField(default='Your booking is a request, not a confirmed reservation. We confirm availability, price and arrangements with you.')
+    booking_notice = models.TextField(default='Your booking is a request, not a confirmed reservation. We confirm availability and arrangements with you by email. The visit is free and tips are up to you.')
     contact_email = models.EmailField(blank=True)
     contact_phone = models.CharField(max_length=40, blank=True)
     contact_address = models.CharField(max_length=200, blank=True, help_text='Office address shown in the footer.')
@@ -730,15 +576,8 @@ class SiteSettings(models.Model):
     final_cta_title = models.CharField(max_length=200, default='Come curious. Leave with a deeper connection.')
     final_cta_text = models.TextField(default='Discover the places, people and stories that make Kigali special. We look forward to welcoming you.')
 
-    payment_phone = models.CharField(
-        'payment phone number', max_length=40, blank=True,
-        help_text='The number clients call or send mobile money to. Shown on booking and payment pages.')
-    payment_instructions = models.TextField(
-        default='Payment is arranged directly with the tour operator. Please call or message the number '
-                'shown here to agree how and when to pay. Your payment status appears on your booking.',
-        help_text='Shown to clients on their booking and payment pages.')
     staff_notification_email = models.EmailField(
-        blank=True, help_text='Receives new bookings, payment updates and enquiries.')
+        blank=True, help_text='Receives new bookings and enquiries.')
 
     # Hosting credit (footer: "Hosted by")
     hosted_by_name = models.CharField('hosted by: name', max_length=120, blank=True,
@@ -784,7 +623,7 @@ class SiteSettings(models.Model):
 
 
 class Testimonial(Publishable):
-    """A short quote from a past guest, shown on the home page. Separate from tour reviews."""
+    """A short quote from a past guest, shown on the home page. Separate from destination reviews."""
     name = models.CharField(max_length=120)
     origin = models.CharField('from', max_length=120, blank=True, help_text='For example "Toronto, Canada".')
     quote = models.TextField(max_length=600)
@@ -867,11 +706,10 @@ class BackgroundImage(models.Model):
         HERO = 'hero', 'Home: top banner'
         INTRO = 'intro', 'Home: "Your local connection" photo'
         DESTINATIONS = 'destinations', 'Home: destinations band'
-        EXPERIENCES = 'experiences', 'Home: tours band'
+        EXPERIENCES = 'experiences', 'Home: how it works'
         CULTURE = 'culture', 'Home: culture section'
         BOOKING = 'booking', 'Home: enquiry section'
         FINAL_CTA = 'final_cta', 'Home: closing banner'
-        TOURS_PAGE = 'tours_page', 'Tours page header'
         DESTINATIONS_PAGE = 'destinations_page', 'Destinations page header'
         ABOUT = 'about', 'About page header'
         CONTACT = 'contact', 'Contact page header'
@@ -1022,7 +860,7 @@ class ContactDetail(Publishable):
         OTHER = 'other', 'Other'
 
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.PHONE)
-    label = models.CharField(max_length=80, blank=True, help_text='For example "Office" or "Tour desk".')
+    label = models.CharField(max_length=80, blank=True, help_text='For example "Office" or "Front desk".')
     value = models.CharField(max_length=200)
     order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)

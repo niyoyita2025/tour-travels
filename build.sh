@@ -12,13 +12,13 @@ if [ -n "${NEW_DATABASE_URL:-}" ]; then
   python manage.py copy_database_to
 fi
 
-# First deploy only: load the starter destinations, tours and FAQs into the empty database.
+# First deploy only: load the starter destinations and FAQs into the empty database.
 if ! python manage.py shell -c "import sys; from Tour_travels.models import Destination; sys.exit(0 if Destination.objects.exists() else 1)"; then
   python manage.py seed_demo
 fi
 
-# Once: every tour gets hourly start times (08:00-17:00), each taken by the first group that books it.
-python manage.py use_hourly_start_times
+# Keep start times open ahead for every destination.
+python manage.py open_destination_times
 
 # Create the admin account from DJANGO_SUPERUSER_USERNAME / _EMAIL / _PASSWORD (skipped if it already exists).
 if [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then

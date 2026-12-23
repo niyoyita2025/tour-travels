@@ -1,5 +1,5 @@
 """
-Client pages: payments overview, reviews and notifications.
+Client pages: reviews and notifications.
 Also used by administrators for their own notification inbox.
 """
 
@@ -16,19 +16,13 @@ from .views import _back
 
 
 @login_required
-def my_payments(request):
-    bookings = request.user.bookings.select_related('package').prefetch_related('payments')
-    return render(request, 'payments.html', {'bookings': bookings})
-
-
-@login_required
 def my_reviews(request):
-    reviews = Review.objects.filter(user=request.user).select_related('package')
-    reviewed_ids = set(reviews.values_list('package_id', flat=True))
+    reviews = Review.objects.filter(user=request.user).select_related('destination')
+    reviewed_ids = set(reviews.values_list('destination_id', flat=True))
     eligible = (request.user.bookings
                 .filter(status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED])
-                .exclude(package_id__in=reviewed_ids)
-                .select_related('package')
+                .exclude(destination_id__in=reviewed_ids)
+                .select_related('destination')
                 .distinct())
     return render(request, 'my_reviews.html', {'reviews': reviews, 'eligible': eligible})
 

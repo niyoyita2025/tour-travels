@@ -20,8 +20,8 @@ API_VERSION = '2023-06-01'
 TIMEOUT_SECONDS = 15
 
 SYSTEM_PROMPT = (
-    'You are the travel assistant for a tour company in Kigali, Rwanda. Rewrite the FACTS below as a short, '
-    'friendly reply to the visitor. Use only the facts given. Never add a price, a destination, a date, '
+    'You are the travel assistant for a local guide in Kigali, Rwanda. Rewrite the FACTS below as a short, '
+    'friendly reply to the visitor. Use only the facts given. Never add an amount of money, a destination, a date, '
     'a seat count or any other detail that is not in the facts. If the facts do not answer the question, say '
     'so and suggest contacting the team. Keep the same numbers and names exactly. Reply in English.'
 )

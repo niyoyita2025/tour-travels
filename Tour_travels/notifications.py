@@ -53,14 +53,17 @@ def _staff_email(subject, title, paragraphs, details=(), link=''):
 
 
 def _booking_details(booking):
-    """Booking rows for an email. No prices: they are agreed with each client directly."""
-    rows = [('Reference', booking.reference), ('Tour', booking.package.title),
+    """Booking rows for an email."""
+    rows = [('Reference', booking.reference), ('Destination', booking.destination.name),
             ('Date', f'{booking.travel_date:%A %d %B %Y}')]
+    extras = [place.name for place in booking.extra_places.all()]
+    if extras:
+        rows.insert(2, ('Also visiting', ', '.join(extras)))
     if booking.schedule_id:
         rows.append(('Starts at', f'{booking.schedule.start_time:%H:%M}'))
-    rows += [('Guests', booking.guests), ('Status', booking.get_status_display())]
-    if booking.package.start_location:
-        rows.append(('Meeting point', booking.package.start_location))
+    rows += [('Visit length', f'Up to {booking.duration_hours} hours'), ('Guests', booking.guests), ('Status', booking.get_status_display())]
+    if booking.destination.meeting_point:
+        rows.append(('Meeting point', booking.destination.meeting_point))
     return rows
 
 
@@ -81,8 +84,8 @@ def account_verified(user):
         kind='welcome', to=user.email, subject=f'Welcome to {site.site_name}',
         title='Your account is ready',
         paragraphs=[f'Hello {user.first_name or user.username},',
-                    'Your email address is verified and your account is active. You can now book tours, '
-                    'follow your bookings and payments, and review the tours you take.'],
+                    'Your email address is verified and your account is active. You can now book a visit, '
+                    'follow your bookings, and review the places you see.'],
         button_url=absolute(reverse('dashboard')), button_text='Go to my account',
         closing='If you did not create this account, please contact us.'))
     log_activity(user, 'account.verified', f'Email verified: {user.username}')
@@ -110,18 +113,17 @@ def booking_received(booking):
         'We received your booking request',
         ['Thank you for booking with us. Your request is pending confirmation: we will confirm availability '
          'and arrangements with you shortly.',
-         'No payment is needed to submit this request. Payment is arranged directly with us, and your payment '
-         'status is shown on your booking page.'])
+         'The visit is free. If you enjoy it, you can tip your guide at the end: the amount is up to you.'])
     _staff_email(f'New booking {booking.reference}', 'New booking request',
                  [f'{booking.full_name} ({booking.email}, {booking.phone}) sent a booking request.'],
                  _booking_details(booking), f'/manage/bookings/?q={booking.reference}')
     notify_user(booking.user, 'Booking request received',
-                f'Reference {booking.reference} for {booking.package.title} is pending confirmation.',
+                f'Reference {booking.reference} for {booking.destination.name} is pending confirmation.',
                 booking.get_absolute_url())
-    notify_admins('New booking', f'{booking.reference}: {booking.package.title} by {booking.full_name}.',
+    notify_admins('New booking', f'{booking.reference}: {booking.destination.name} by {booking.full_name}.',
                   f'/manage/bookings/?q={booking.reference}')
     log_activity(booking.user, 'booking.created',
-                 f'{booking.reference}: {booking.package.title}, {booking.guests} guest(s)')
+                 f'{booking.reference}: {booking.destination.name}, {booking.guests} guest(s)')
     return sent
 
 
@@ -151,9 +153,9 @@ def booking_cancelled_by_customer(booking):
     _staff_email(f'Booking {booking.reference} cancelled by customer', 'A customer cancelled a booking',
                  [f'{booking.full_name} cancelled booking {booking.reference}.'],
                  _booking_details(booking), f'/manage/bookings/?q={booking.reference}')
-    notify_admins('Booking cancelled by customer', f'{booking.reference} ({booking.package.title}).',
+    notify_admins('Booking cancelled by customer', f'{booking.reference} ({booking.destination.name}).',
                   f'/manage/bookings/?q={booking.reference}')
-    log_activity(booking.user, 'booking.cancelled_by_customer', f'{booking.reference}: {booking.package.title}')
+    log_activity(booking.user, 'booking.cancelled_by_customer', f'{booking.reference}: {booking.destination.name}')
 
 
 def booking_updated(booking, actor=None):
@@ -169,77 +171,52 @@ def booking_updated(booking, actor=None):
 
 
 def booking_reminder(booking):
-    sent = _booking_email(booking, 'booking_reminder', f'Reminder: {booking.package.title} is coming up',
-                          'Your tour is coming up',
-                          ['This is a friendly reminder of your upcoming tour.']
-                          + ([booking.package.travel_instructions] if booking.package.travel_instructions else []),
+    sent = _booking_email(booking, 'booking_reminder', f'Reminder: {booking.destination.name} is coming up',
+                          'Your visit is coming up',
+                          ['This is a friendly reminder of your upcoming visit.']
+                          + ([booking.destination.visitor_info] if booking.destination.visitor_info else []),
                           closing='Need to change something? Contact us as soon as possible.')
     if sent:
-        notify_user(booking.user, 'Tour reminder',
-                    f'{booking.package.title} on {booking.travel_date:%d %b %Y}.', booking.get_absolute_url())
+        notify_user(booking.user, 'Visit reminder',
+                    f'{booking.destination.name} on {booking.travel_date:%d %b %Y}.', booking.get_absolute_url())
     return sent
 
 
 def review_request(booking):
-    """The tour has taken place: ask the guest to review it. Returns True when Gmail accepted the email."""
-    package = booking.package
-    review_url = package.get_absolute_url() + '#write-review'
+    """The visit has taken place: ask the guest to review it. Returns True when Gmail accepted the email."""
+    destination = booking.destination
+    review_url = destination.get_absolute_url() + '#write-review'
     sent = deliver(Message(
-        kind='review_request', to=booking.email, subject=f'How was {package.title}?',
-        title='How was your tour?',
+        kind='review_request', to=booking.email, subject=f'How was {destination.name}?',
+        title='How was your visit?',
         paragraphs=[f'Dear {booking.full_name},',
-                    f'Thank you for taking {package.title} with us. We would love to hear how it went.',
-                    'Your review helps other travellers choose their tour.'],
+                    f'Thank you for visiting {destination.name} with us. We would love to hear how it went.',
+                    'Your review helps other travellers choose where to go.'],
         button_url=absolute(review_url), button_text='Write a review',
         closing='Thank you for your time.'))
     if sent:
-        notify_user(booking.user, 'How was your tour?', f'Share your review of {package.title}.', review_url)
+        notify_user(booking.user, 'How was your visit?', f'Share your review of {destination.name}.', review_url)
     return sent
 
 
 def schedule_changed(booking, old_description, actor=None):
     """A start time with this booking on it was moved or closed by staff."""
     _booking_email(booking, 'schedule_changed', f'Schedule change for booking {booking.reference}',
-                   'The schedule for your tour changed',
-                   [f'The tour time you booked ({old_description}) was changed. Your booking now reads as below.'],
+                   'The time of your visit changed',
+                   [f'The time you booked ({old_description}) was changed. Your booking now reads as below.'],
                    closing='If the new time does not suit you, contact us and we will find another.')
-    notify_user(booking.user, 'Tour schedule changed', f'{booking.reference}: please check the new time.',
+    notify_user(booking.user, 'Visit time changed', f'{booking.reference}: please check the new time.',
                 booking.get_absolute_url())
     log_activity(actor, 'booking.schedule_changed', f'{booking.reference}: was {old_description}')
 
 
-# ---------- payments and messages ----------
-
-def payment_recorded(payment, actor=None):
-    """Staff recorded money received for a booking. Recorded for the activity log only."""
-    booking = payment.booking
-    log_activity(actor, 'payment.recorded',
-                 f'USD {payment.amount} ({payment.get_method_display()}) recorded for {booking.reference}')
-
-
-def payment_status_changed(booking, actor=None):
-    """Staff changed a booking's payment status. The client is told by email and in the website."""
-    status = booking.get_payment_status_display()
-    if booking.payment_status == booking.PaymentStatus.VERIFIED:
-        text = 'Your payment has been verified. Thank you.'
-    elif booking.payment_status == booking.PaymentStatus.PAID:
-        text = 'Your booking is fully paid. Thank you.'
-    elif booking.payment_status == booking.PaymentStatus.PARTIAL:
-        text = 'We have recorded part of your payment. Contact us to confirm the balance still due.'
-    else:
-        text = 'Your booking is currently unpaid. Contact us to confirm the amount and how to pay.'
-    _booking_email(booking, 'payment_status', f'Payment status for booking {booking.reference}: {status}',
-                   f'Payment status: {status}',
-                   [text, 'Payment is arranged directly with us. Contact us if you have questions.'])
-    notify_user(booking.user, f'Payment status: {status}', text, booking.get_absolute_url())
-    log_activity(actor, 'payment.status', f'{booking.reference} payment status set to {status}')
-
+# ---------- messages ----------
 
 def inquiry_received(inquiry):
     _staff_email(f'New inquiry from {inquiry.name}', 'New message from the contact form',
                  [inquiry.message],
                  [('From', inquiry.name), ('Email', inquiry.email), ('Phone', inquiry.phone or '—'),
-                  ('Interested in', str(inquiry.package or 'not specified'))],
+                  ('Interested in', str(inquiry.destination or 'not specified'))],
                  '/manage/inquiries/')
     notify_admins('New enquiry', f'{inquiry.name} ({inquiry.email}) sent a message.', '/manage/inquiries/')
     log_activity(None, 'inquiry.received', f'Message from {inquiry.name} <{inquiry.email}>')

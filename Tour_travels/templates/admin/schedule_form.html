@@ -1,11 +1,11 @@
 {% extends 'layouts/admin.html' %}
-{% block title %}{% if schedule %}Edit tour date{% else %}Add a tour date{% endif %}{% endblock %}
+{% block title %}{% if schedule %}Edit visit time{% else %}Add a visit time{% endif %}{% endblock %}
 
 {% block dash %}
 <div class="dash-head">
   <div>
-    <span class="kicker"><a href="{% url 'admin_schedules' %}">← Tour dates &amp; capacity</a></span>
-    <h1>{% if schedule %}Edit tour date{% else %}Add a tour date{% endif %}</h1>
+    <span class="kicker"><a href="{% url 'admin_schedules' %}">← Visit times &amp; capacity</a></span>
+    <h1>{% if schedule %}Edit visit time{% else %}Add a visit time{% endif %}</h1>
     {% if schedule %}<p style="color:var(--muted);margin:6px 0 0">{{ schedule.seats_booked }} seat(s) already booked. Capacity cannot go below this.</p>{% endif %}
   </div>
 </div>

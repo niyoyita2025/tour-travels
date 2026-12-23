@@ -20,6 +20,35 @@
     onScroll();
   }
 
+  // Other places for the same visit: each one switched on is added to every booking link on the page.
+  var extras = document.querySelector('[data-extras]');
+  if (extras) {
+    extras.hidden = false;
+    var max = Number(extras.getAttribute('data-max'));
+    var note = extras.querySelector('[data-extras-note]');
+    var places = Array.prototype.slice.call(extras.querySelectorAll('[data-place]'));
+    var links = Array.prototype.slice.call(document.querySelectorAll('[data-book]'));
+    var refresh = function () {
+      var on = places.filter(function (b) { return b.getAttribute('aria-pressed') === 'true'; });
+      places.forEach(function (b) { b.disabled = on.length >= max && on.indexOf(b) === -1; });
+      links.forEach(function (link) {
+        var url = new URL(link.href);
+        url.searchParams.delete('extra_places');
+        on.forEach(function (b) { url.searchParams.append('extra_places', b.getAttribute('data-place')); });
+        link.href = url.toString();
+      });
+      note.textContent = on.length
+        ? 'Added: ' + on.map(function (b) { return b.textContent; }).join(', ') + '. Now pick an hour below.' : '';
+    };
+    places.forEach(function (button) {
+      button.addEventListener('click', function () {
+        button.setAttribute('aria-pressed', button.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+        refresh();
+      });
+    });
+    refresh();
+  }
+
   // Long descriptions: show five lines, then "Read more".
   var text = document.querySelector('[data-clamp]');
   var more = document.querySelector('[data-more]');

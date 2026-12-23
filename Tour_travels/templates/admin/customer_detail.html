@@ -31,14 +31,13 @@
       <h2>Bookings ({{ bookings|length }})</h2>
       {% if bookings %}
         <div class="table-wrap"><table>
-          <thead><tr><th>Reference</th><th>Tour</th><th>Date</th><th>Total</th><th>Status</th></tr></thead>
+          <thead><tr><th>Reference</th><th>Destination</th><th>Date</th><th>Status</th></tr></thead>
           <tbody>
             {% for booking in bookings %}
               <tr>
                 <td><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></td>
-                <td>{{ booking.package.title }}</td>
+                <td>{{ booking.destination.name }}</td>
                 <td>{{ booking.travel_date|date:"j M Y" }}</td>
-                <td>USD {{ booking.total_price }}</td>
                 <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
               </tr>
             {% endfor %}

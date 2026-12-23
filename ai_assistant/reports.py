@@ -21,7 +21,6 @@ def build(days=180):
     return {
         'period_days': days,
         'summary': analytics.summary(days),
-        'popular_tours': analytics.popular_tours(days),
         'popular_destinations': analytics.popular_destinations(days),
         'weekdays': analytics.weekday_pattern(days),
         'start_times': analytics.start_time_pattern(days),
@@ -30,10 +29,6 @@ def build(days=180):
         'recommendations': analytics.recommend_schedules(),
         'capacity': analytics.capacity_suggestions(days),
     }
-
-
-def _money(value):
-    return f'USD {value:,.2f}'
 
 
 def narrate(data):
@@ -47,14 +42,10 @@ def narrate(data):
     else:
         lines.append(f'{summary["bookings"]} booking(s) for {summary["guests"]} guest(s). '
                      f'The average group has {summary["average_group"]} guest(s).')
-        if summary['revenue']:
-            lines.append(f'Confirmed and completed bookings total {_money(summary["revenue"])}.')
-        if data['popular_tours']:
-            top = data['popular_tours'][0]
-            lines.append(f'Most booked tour: {top["name"]} ({top["guests"]} guests in {top["bookings"]} bookings).')
+        lines.append(f'{summary["confirmed"]} of them are confirmed or completed.')
         if data['popular_destinations']:
             top = data['popular_destinations'][0]
-            lines.append(f'Most chosen destination: {top["name"]} ({top["guests"]} guests).')
+            lines.append(f'Most booked destination: {top["name"]} ({top["guests"]} guests).')
         busiest = max(data['weekdays'], key=lambda row: row['guests'])
         if busiest['guests']:
             lines.append(f'Busiest weekday: {busiest["day"]} ({busiest["share"]}% of guests).')
@@ -87,7 +78,7 @@ def narrate(data):
     if data['recommendations']:
         lines.append('Bookable dates with the strongest demand (seats are the seats left right now):')
         for row in data['recommendations'][:5]:
-            lines.append(f'- {row["tour"]}: {row["date"]:%a %d %b} at {row["start"]}, {row["seats_left"]} seat(s) '
+            lines.append(f'- {row["place"]}: {row["date"]:%a %d %b} at {row["start"]}, {row["seats_left"]} seat(s) '
                          f'left. {row["note"]}.')
 
     lines.extend(['', FOOTER])

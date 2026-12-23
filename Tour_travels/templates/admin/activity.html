@@ -4,7 +4,7 @@
 {% block dash %}
 <div class="dash-head">
   <div><span class="kicker">Operations</span><h1>System activity</h1>
-    <p style="color:var(--muted);margin:6px 0 0">A record of bookings, payments, accounts, roles and content changes.</p></div>
+    <p style="color:var(--muted);margin:6px 0 0">A record of bookings, accounts, roles and content changes.</p></div>
 </div>
 
 <form method="get" action="{% url 'admin_activity' %}" class="filter-bar" style="grid-template-columns:1fr auto">
@@ -12,7 +12,6 @@
     <select class="input" id="action" name="action">
       <option value="">Everything</option>
       <option value="booking"{% if action == 'booking' %} selected{% endif %}>Bookings</option>
-      <option value="payment"{% if action == 'payment' %} selected{% endif %}>Payments</option>
       <option value="account"{% if action == 'account' %} selected{% endif %}>Client accounts</option>
       <option value="customer"{% if action == 'customer' %} selected{% endif %}>Customer changes</option>
       <option value="admin"{% if action == 'admin' %} selected{% endif %}>Administrator access</option>

@@ -6,7 +6,7 @@ Day statuses (colours on the calendar):
   limited   – yellow: a few seats left, or pending requests on that day
   full      – red:    every open slot on that day is full or reserved
   past      – grey:   the date has gone
-  none      – grey:   no open tour slot on that date
+  none      – grey:   no open place slot on that date
 """
 
 import calendar as pycal
@@ -44,46 +44,46 @@ def _minutes(clock):
     return clock.hour * 60 + clock.minute
 
 
-def schedules_in_range(start, end, package=None):
+def schedules_in_range(start, end, destination=None):
     """
     Slots in the date range, each with:
-      reserved_by_time – another booking's time runs into this start time, or this tour's full
+      reserved_by_time – another booking's time runs into this start time, or this place's full
                          length (from its timetable) would run into it;
-      day_left         – guests still allowed on this date under the tour's daily capacity
-                         (None when the tour has no timetable).
+      day_left         – guests still allowed on this date under the place's daily capacity
+                         (None when the place has no timetable).
     """
-    qs = TourSchedule.objects.filter(date__range=(start, end)).select_related('package')
-    if package is not None:
-        qs = qs.filter(package=package)
+    qs = TourSchedule.objects.filter(date__range=(start, end)).select_related('destination')
+    if destination is not None:
+        qs = qs.filter(destination=destination)
     slots = list(qs.annotate(pending_seats=Sum('bookings__guests',
                                                filter=Q(bookings__status=Booking.Status.PENDING))))
 
     reservations = Booking.objects.filter(
         travel_date__range=(start, end), schedule__isnull=False, status__in=HOLDING_STATUSES,
     ).select_related('schedule')
-    if package is not None:
-        reservations = reservations.filter(package=package)
+    if destination is not None:
+        reservations = reservations.filter(destination=destination)
     by_date = {}
     guests_by_day = {}
     for booking in reservations:
         by_date.setdefault(booking.travel_date, []).append(booking)
-        key = (booking.package_id, booking.travel_date)
+        key = (booking.destination_id, booking.travel_date)
         guests_by_day[key] = guests_by_day.get(key, 0) + booking.guests
 
-    rules = {rule.package_id: rule for rule in ScheduleRule.objects.filter(
-        package_id__in={slot.package_id for slot in slots})}
+    rules = {rule.destination_id: rule for rule in ScheduleRule.objects.filter(
+        destination_id__in={slot.destination_id for slot in slots})}
 
     for slot in slots:
-        rule = rules.get(slot.package_id)
+        rule = rules.get(slot.destination_id)
         slot.day_left = None
         if rule is not None:
-            used = guests_by_day.get((slot.package_id, slot.date), 0)
+            used = guests_by_day.get((slot.destination_id, slot.date), 0)
             slot.day_left = max(rule.daily_capacity - used, 0)
         slot.reserved_by_time = False
         slot_start = _minutes(slot.start_time)
         slot_end = slot_start + (rule.tour_hours * 60 if rule is not None else 1)
         for booking in by_date.get(slot.date, []):
-            if booking.schedule_id == slot.pk or booking.package_id != slot.package_id:
+            if booking.schedule_id == slot.pk or booking.destination_id != slot.destination_id:
                 continue
             window_start, window_end = booking.window_minutes
             if window_start < slot_end and slot_start < window_end:
@@ -116,7 +116,7 @@ def _day_status(day, slots, today):
     return AVAILABLE
 
 
-def _slot_payload(slot, package_slug=None):
+def _slot_payload(slot, destination_slug=None):
     remaining = effective_remaining(slot)
     bookable = slot.is_bookable and not slot.reserved_by_time and remaining > 0
     payload = {
@@ -134,8 +134,8 @@ def _slot_payload(slot, package_slug=None):
         'group': slot.group_only,
         'taken': slot.group_only and slot.seats_booked > 0,
     }
-    if package_slug and bookable:
-        payload['book_url'] = f"{reverse('book_package', args=[package_slug])}?schedule={slot.pk}"
+    if destination_slug and bookable:
+        payload['book_url'] = f"{reverse('book_destination', args=[destination_slug])}?schedule={slot.pk}"
     return payload
 
 
@@ -146,27 +146,26 @@ def _booking_row(booking):
         'customer': booking.full_name,
         'email': booking.email,
         'phone': booking.phone,
-        'tour': booking.package.title,
+        'place': booking.destination.name,
         'time': booking.schedule.start_time.strftime('%H:%M') if booking.schedule_id else '',
         'hours': booking.duration_hours,
         'guests': booking.guests,
         'status': booking.status,
         'status_label': booking.get_status_display(),
-        'payment': booking.get_payment_status_display(),
     }
 
 
-def build_month(year, month, package=None, today=None, with_bookings=False):
+def build_month(year, month, destination=None, today=None, with_bookings=False):
     """
     Return the month as weeks (Monday first) of day dicts, plus the slots for each day.
-    `package` limits the calendar to one tour; None shows every tour.
+    `destination` limits the calendar to one place; None shows every place.
     `with_bookings` adds each day's bookings (used by the administrator calendar).
     """
     today = today or timezone.localdate()
     first, last = month_bounds(year, month)
     grid = pycal.Calendar(firstweekday=0).monthdatescalendar(year, month)
     flat_start, flat_end = grid[0][0], grid[-1][-1]
-    slots = schedules_in_range(flat_start, flat_end, package)
+    slots = schedules_in_range(flat_start, flat_end, destination)
     by_day = {}
     for slot in slots:
         by_day.setdefault(slot.date, []).append(slot)
@@ -174,13 +173,13 @@ def build_month(year, month, package=None, today=None, with_bookings=False):
     bookings_by_day = {}
     if with_bookings:
         bookings = Booking.objects.filter(travel_date__range=(flat_start, flat_end)) \
-            .select_related('package', 'schedule', 'user')
-        if package is not None:
-            bookings = bookings.filter(package=package)
+            .select_related('destination', 'schedule', 'user')
+        if destination is not None:
+            bookings = bookings.filter(destination=destination)
         for booking in bookings.order_by('schedule__start_time', 'created_at'):
             bookings_by_day.setdefault(booking.travel_date, []).append(_booking_row(booking))
 
-    package_slug = package.slug if package is not None else None
+    destination_slug = destination.slug if destination is not None else None
     weeks = []
     for week in grid:
         row = []
@@ -200,7 +199,7 @@ def build_month(year, month, package=None, today=None, with_bookings=False):
                 'capacity': sum(s.capacity for s in live),
                 'booked': sum(s.seats_booked for s in day_slots),
                 'all_capacity': sum(s.capacity for s in day_slots),
-                'slots': [_slot_payload(s, package_slug) for s in day_slots],
+                'slots': [_slot_payload(s, destination_slug) for s in day_slots],
                 'bookings': bookings_by_day.get(day, []),
             })
         weeks.append(row)
@@ -217,9 +216,9 @@ def build_month(year, month, package=None, today=None, with_bookings=False):
     }
 
 
-def availability_payload(year, month, package=None, today=None):
+def availability_payload(year, month, destination=None, today=None):
     """JSON for the live calendar: every day's status and every slot's remaining seats."""
-    data = build_month(year, month, package, today)
+    data = build_month(year, month, destination, today)
     days, slots = {}, {}
     for week in data['weeks']:
         for day in week:
@@ -236,28 +235,28 @@ def availability_payload(year, month, package=None, today=None):
     }
 
 
-def next_bookable_slots(package_ids, days=180, today=None):
+def next_bookable_slots(destination_ids, days=180, today=None):
     """
-    For each tour, its next time a client can book: {package_id: slot}. Uses the same rules as the
+    For each place, its next time a client can book: {destination_id: slot}. Uses the same rules as the
     calendar (open, not started, not covered by another booking, seats left), so the destination
-    pages always agree with the calendar. Tours with no bookable date in the window are left out.
+    pages always agree with the calendar. Places with no bookable date in the window are left out.
     """
     today = today or timezone.localdate()
-    package_ids = set(package_ids)
+    destination_ids = set(destination_ids)
     best = {}
     slots = schedules_in_range(today, today + timedelta(days=days))
     for slot in sorted(slots, key=lambda s: (s.date, s.start_time)):
-        if slot.package_id not in package_ids or slot.package_id in best:
+        if slot.destination_id not in destination_ids or slot.destination_id in best:
             continue
         if slot.is_open and not slot.has_started and not slot.reserved_by_time and effective_remaining(slot) > 0:
-            best[slot.package_id] = slot
+            best[slot.destination_id] = slot
     return best
 
 
-def upcoming_bookable_slots(package, limit=10, days=120, today=None):
-    """A tour's next open dates and times, in order, using the same rules as the calendar."""
+def upcoming_bookable_slots(destination, limit=10, days=120, today=None):
+    """A place's next open dates and times, in order, using the same rules as the calendar."""
     today = today or timezone.localdate()
-    slots = schedules_in_range(today, today + timedelta(days=days), package)
+    slots = schedules_in_range(today, today + timedelta(days=days), destination)
     open_slots = [
         slot for slot in sorted(slots, key=lambda s: (s.date, s.start_time))
         if slot.is_open and not slot.has_started and not slot.reserved_by_time and effective_remaining(slot) > 0
@@ -265,16 +264,16 @@ def upcoming_bookable_slots(package, limit=10, days=120, today=None):
     return open_slots[:limit]
 
 
-def hours_by_day(package, days=7, look_ahead=60, today=None):
+def hours_by_day(destination, days=7, look_ahead=60, today=None):
     """
-    The tour's next `days` dates that still have a free start time, each with every start time of that date:
+    The place's next `days` dates that still have a free start time, each with every start time of that date:
       free   – can be booked now (the link books that exact hour);
-      taken  – another group has it, or its tour time runs into it;
+      taken  – another group has it, or its place time runs into it;
       closed – closed by staff or already started.
     The next guest therefore sees which hours are gone and picks the next free one.
     """
     today = today or timezone.localdate()
-    slots = schedules_in_range(today, today + timedelta(days=look_ahead), package)
+    slots = schedules_in_range(today, today + timedelta(days=look_ahead), destination)
     by_date = {}
     for slot in sorted(slots, key=lambda s: (s.date, s.start_time)):
         by_date.setdefault(slot.date, []).append(slot)
@@ -289,7 +288,7 @@ def hours_by_day(package, days=7, look_ahead=60, today=None):
             else:
                 state = 'free'
             hours.append({'slot': slot, 'state': state, 'remaining': effective_remaining(slot),
-                          'book_url': (f"{reverse('book_package', args=[package.slug])}?schedule={slot.pk}"
+                          'book_url': (f"{reverse('book_destination', args=[destination.slug])}?schedule={slot.pk}"
                                        if state == 'free' else '')})
         free = [h for h in hours if h['state'] == 'free']
         if not free:
@@ -302,7 +301,7 @@ def hours_by_day(package, days=7, look_ahead=60, today=None):
 
 
 def slot_status(slot):
-    """'limited' when few seats are left or someone is waiting to pay, otherwise 'available'."""
+    """'limited' when few seats are left or a request is waiting for confirmation, otherwise 'available'."""
     if (slot.pending_seats or 0) or slot.seats_remaining <= settings.LIMITED_SEATS_THRESHOLD:
         return LIMITED
     return AVAILABLE

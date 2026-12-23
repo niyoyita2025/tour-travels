@@ -719,7 +719,11 @@ class AuthPagesTests(AuthTestCase):
         self.assertContains(page, 'data-resend')
         self.assertContains(page, 'autocomplete="one-time-code"')
 
-    def test_menu_offers_sign_up_on_phones(self):
-        page = self.client.get(reverse('home'))
+    def test_header_offers_log_in_but_not_sign_up(self):
+        page = self.client.get(reverse('faq'))
         self.assertContains(page, 'class="mobile-auth"')
-        self.assertContains(page, reverse('register'))
+        self.assertContains(page, reverse('login'))
+        self.assertNotContains(page, reverse('register'))
+
+    def test_login_page_links_to_create_an_account(self):
+        self.assertContains(self.client.get(reverse('login')), reverse('register'))

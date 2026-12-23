@@ -1,11 +1,11 @@
 {% extends 'layouts/admin.html' %}
-{% block title %}Tour dates & capacity{% endblock %}
+{% block title %}Visit times & capacity{% endblock %}
 
 {% block dash %}
 <div class="dash-head">
   <div>
     <span class="kicker">Bookings &amp; calendar</span>
-    <h1>Tour dates &amp; capacity</h1>
+    <h1>Visit times &amp; capacity</h1>
     <p style="color:var(--muted);margin:6px 0 0">Each row is one bookable date and time. Capacity is the maximum number of clients for that slot.</p>
   </div>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -17,10 +17,10 @@
 </div>
 
 <form method="get" action="{% url 'admin_schedules' %}" class="filter-bar" style="grid-template-columns:1fr 1fr auto">
-  <div class="field"><label for="tour">Tour</label>
-    <select class="input" id="tour" name="tour">
-      <option value="">All tours</option>
-      {% for t in tours %}<option value="{{ t.pk }}"{% if tour == t.pk|stringformat:"s" %} selected{% endif %}>{{ t.title }}</option>{% endfor %}
+  <div class="field"><label for="place">Destination</label>
+    <select class="input" id="place" name="place">
+      <option value="">All destinations</option>
+      {% for p in places %}<option value="{{ p.pk }}"{% if place == p.pk|stringformat:"s" %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
     </select>
   </div>
   <div class="field"><label for="show">Show</label>
@@ -36,13 +36,13 @@
 {% if schedules %}
   <div class="panel table-wrap">
     <table>
-      <thead><tr><th>Date</th><th>Time</th><th>Tour</th><th>Capacity</th><th>Booked</th><th>Seats left</th><th>Status</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Date</th><th>Time</th><th>Destination</th><th>Capacity</th><th>Booked</th><th>Seats left</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>
         {% for s in schedules %}
           <tr>
             <td>{{ s.date|date:"D j M Y" }}</td>
             <td>{{ s.start_time|time:"H:i" }}</td>
-            <td>{{ s.package.title }}</td>
+            <td>{{ s.destination.name }}</td>
             <td>{{ s.capacity }}</td>
             <td>{{ s.seats_booked }}{% if s.booking_count %} <small style="color:var(--muted)">({{ s.booking_count }} booking{{ s.booking_count|pluralize }})</small>{% endif %}</td>
             <td><strong>{{ s.seats_remaining }}</strong></td>
@@ -54,7 +54,7 @@
             </td>
             <td style="white-space:nowrap">
               <a class="btn btn-light btn-sm" href="{% url 'admin_schedule_edit' s.pk %}">Edit</a>
-              <a class="linkish" href="{% url 'admin_bookings' %}?q={{ s.package.title|urlencode }}">Bookings</a>
+              <a class="linkish" href="{% url 'admin_bookings' %}?q={{ s.destination.name|urlencode }}">Bookings</a>
               <form class="inline-form" method="post" action="{% url 'admin_schedule_delete' s.pk %}" onsubmit="return confirm('Delete this date? This cannot be undone.');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form>
             </td>
           </tr>
@@ -63,6 +63,6 @@
     </table>
   </div>
 {% else %}
-  <div class="empty">No tour dates match these filters. <a class="linkish" href="{% url 'admin_schedule_bulk' %}">Add dates</a>.</div>
+  <div class="empty">No visit times match these filters. <a class="linkish" href="{% url 'admin_schedule_bulk' %}">Add dates</a>.</div>
 {% endif %}
 {% endblock %}

@@ -1,6 +1,6 @@
 """
 The travel assistant and booking analytics. Answers are checked against the database rows they come from,
-so a test fails if the assistant ever states a price, a date or a seat count the website does not hold.
+so a test fails if the assistant ever states a price, or a date or seat count the website does not hold.
 The language-model service is replaced by a stub: nothing here calls the internet.
 """
 
@@ -8,7 +8,6 @@ import json
 import re
 import urllib.error
 from datetime import datetime, timedelta
-from decimal import Decimal
 from unittest import mock
 
 from django.core.cache import cache
@@ -16,7 +15,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from Tour_travels.models import Booking, Destination, SiteSettings, TourPackage, TourSchedule
+from Tour_travels.models import Booking, Destination, SiteSettings, TourSchedule
 from Tour_travels.tests import DataMixin, PASSWORD
 
 from . import analytics, engine, llm, reports
@@ -30,37 +29,38 @@ def tomorrow_nine():
 class AssistantAnswerTests(DataMixin, TestCase):
     def setUp(self):
         cache.clear()
-        # Replace the test tour's price so the test checks a price the website really holds.
-        TourPackage.objects.filter(pk=self.package.pk).update(price=Decimal('123.45'), duration_days=2)
-        self.package.refresh_from_db()
-        self.schedule = TourSchedule.objects.create(package=self.package, date=tomorrow_nine(),
+        self.schedule = TourSchedule.objects.create(destination=self.destination, date=tomorrow_nine(),
                                                     start_time=datetime.strptime('09:00', '%H:%M').time(), capacity=5)
 
     def ask(self, text):
         return engine.answer(text)
 
-    def test_prices_are_never_stated_and_visitors_are_sent_to_agree_them(self):
-        reply = self.ask('How much does Kigali Highlights cost?')
-        self.assertEqual(reply.intent, 'price')
-        self.assertIn('agree the price directly', reply.text)
-        self.assertNotIn('123.45', reply.text)
-        self.assertNotIn('USD', reply.text)
-        self.assertNotIn('35', reply.text)  # the figure from the fixture is not repeated
+    def test_questions_about_cost_are_told_the_visit_is_free(self):
+        for question in ['How much does Kimironko Market cost?', 'Is the visit free?', 'Do I have to pay?',
+                         'How do tips work?']:
+            with self.subTest(question=question):
+                reply = self.ask(question)
+                self.assertEqual(reply.intent, 'tips')
+                self.assertIn('The visit is free', reply.text)
+                self.assertNotIn('USD', reply.text)
 
-    def test_durations_come_from_the_database(self):
-        reply = self.ask('How long is the Kigali Highlights tour?')
-        self.assertIn('lasts 2 day(s)', reply.text)
+    def test_visit_length_comes_from_the_timetable(self):
+        from Tour_travels import scheduling
+        scheduling.use_hourly_timetable(self.destination)
+        reply = self.ask('How long is a visit to Kimironko Market?')
+        self.assertEqual(reply.intent, 'duration')
+        self.assertIn('A visit to Kimironko Market lasts about 3 hours', reply.text)
 
     def test_open_dates_are_the_bookable_slots_with_real_seats(self):
         reply = self.ask('Which dates are open?')
         self.assertEqual(reply.intent, 'availability')
-        self.assertIn('5 seats left', reply.text)
+        self.assertIn('room for 5 guests', reply.text)
         self.assertIn('09:00', reply.text)
 
-    def test_a_tour_with_no_open_dates_says_so_rather_than_inventing_one(self):
+    def test_a_place_with_no_open_dates_says_so_rather_than_inventing_one(self):
         self.schedule.is_open = False
         self.schedule.save()
-        reply = self.ask('When is the Kigali Highlights tour available?')
+        reply = self.ask('When is Kimironko Market available?')
         self.assertIn('no open dates', reply.text)
 
     def test_a_full_slot_is_not_offered(self):
@@ -76,7 +76,7 @@ class AssistantAnswerTests(DataMixin, TestCase):
 
     def test_the_booking_answer_uses_the_real_hold_period_and_policy(self):
         SiteSettings.objects.update_or_create(pk=1, defaults={'booking_policy_text': 'Cancel 48 hours before.'})
-        reply = self.ask('How do I book a tour?')
+        reply = self.ask('How do I book a visit?')
         self.assertEqual(reply.intent, 'booking')
         self.assertIn('Cancel 48 hours before.', reply.text)
         self.assertIn('holds its seats for', reply.text)
@@ -98,18 +98,16 @@ class AssistantAnswerTests(DataMixin, TestCase):
     def test_an_empty_question_is_answered_politely(self):
         self.assertEqual(self.ask('   ').intent, 'empty')
 
-    def test_recommendations_for_a_budget_do_not_quote_prices(self):
-        reply = self.ask('I am on a budget, what do you recommend?')
+    def test_recommendations_list_published_places_and_groups(self):
+        reply = self.ask('What do you recommend for a family?')
         self.assertEqual(reply.intent, 'recommend')
-        self.assertIn('agree the price directly', reply.text)  # budget talk is taken to the host
-        self.assertNotIn('123.45', reply.text)
-        self.assertNotIn('USD', reply.text)
+        self.assertIn('Kimironko Market', reply.text)
+        self.assertIn('groups of 2 to 4', reply.text)
 
-    def test_tour_list_shows_groups_but_no_prices(self):
+    def test_asking_about_tours_lists_the_destinations(self):
         reply = self.ask('What tours do you offer?')
-        self.assertIn('groups of 2 to', reply.text)
-        self.assertNotIn('USD', reply.text)
-        self.assertNotIn('123.45', reply.text)
+        self.assertEqual(reply.intent, 'destinations')
+        self.assertIn('Kimironko Market', reply.text)
 
 
 class AskEndpointTests(DataMixin, TestCase):
@@ -125,7 +123,7 @@ class AskEndpointTests(DataMixin, TestCase):
         response = self.post({'message': 'What tours do you offer?'})
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertIn('Kigali Highlights', payload['answer'])
+        self.assertIn('Kimironko Market', payload['answer'])
         self.assertTrue(payload['suggestions'])
 
     def test_the_endpoint_can_be_turned_off(self):
@@ -159,7 +157,7 @@ class LanguageModelTests(DataMixin, TestCase):
                 mock.patch('ai_assistant.engine.llm.phrase', return_value='Friendly reply.') as phrase:
             reply = engine.respond('What tours do you offer?')
         self.assertEqual(reply.text, 'Friendly reply.')
-        self.assertIn('Our tours', phrase.call_args.args[1])  # the facts it was given
+        self.assertIn('Destinations you can visit', phrase.call_args.args[1])  # the facts it was given
 
     def test_when_the_model_fails_the_rule_based_answer_is_kept(self):
         AssistantConfig.objects.update_or_create(pk=1, defaults={'use_llm': True})  # the model is switched on
@@ -167,7 +165,7 @@ class LanguageModelTests(DataMixin, TestCase):
                 mock.patch('ai_assistant.llm.urllib.request.urlopen',
                            side_effect=urllib.error.URLError('no route')):
             reply = engine.respond('What tours do you offer?')
-        self.assertIn('Our tours', reply.text)
+        self.assertIn('Destinations you can visit', reply.text)
 
     def test_the_key_is_sent_only_in_the_request_header_never_in_the_database(self):
         with mock.patch.dict('os.environ', {'ANTHROPIC_API_KEY': 'secret-key-123'}), \
@@ -188,12 +186,12 @@ class BookingAnalyticsTests(DataMixin, TestCase):
         self.monday = today - timedelta(days=today.weekday()) - timedelta(weeks=1)  # last week's Monday
         self.destination_b = Destination.objects.create(name='Nyamirambo Walk', description='A walk.')
 
-    def book(self, weeks_ago, guests, status=Booking.Status.CONFIRMED, package=None, destination=None, day=0):
+    def book(self, weeks_ago, guests, status=Booking.Status.CONFIRMED, destination=None, day=0):
         monday = self.monday - timedelta(weeks=weeks_ago)
         when = monday + timedelta(days=day)
         user = self.other if guests % 2 else self.user
         return Booking.objects.create(
-            user=user, package=package or self.package, destination=destination, travel_date=when, guests=guests,
+            user=user, destination=destination or self.destination, travel_date=when, guests=guests,
             full_name='Private Person', email='private@example.com', phone='+250700000000', country='Rwanda',
             status=status)
 
@@ -204,11 +202,11 @@ class BookingAnalyticsTests(DataMixin, TestCase):
         self.assertEqual(summary['bookings'], 1)
         self.assertEqual(summary['guests'], 2)
 
-    def test_popular_tours_and_destinations_are_ranked_by_guests(self):
+    def test_popular_destinations_are_ranked_by_guests(self):
         self.book(0, 4, destination=self.destination_b)
         self.book(1, 2)
-        self.assertEqual(analytics.popular_tours(365)[0]['name'], self.package.title)
-        self.assertEqual(analytics.popular_destinations(365)[0]['name'], 'Nyamirambo Walk')
+        ranked = analytics.popular_destinations(365)
+        self.assertEqual([row['name'] for row in ranked], ['Nyamirambo Walk', self.destination.name])
 
     def test_weekday_pattern_adds_up_to_all_guests(self):
         self.book(0, 2, day=0)
@@ -231,7 +229,7 @@ class BookingAnalyticsTests(DataMixin, TestCase):
         today = timezone.localdate()
         for days_ago, guests in ((10, 10), (60, 2), (120, 2)):
             Booking.objects.create(
-                user=self.user, package=self.package, travel_date=today - timedelta(days=days_ago), guests=guests,
+                user=self.user, destination=self.destination, travel_date=today - timedelta(days=days_ago), guests=guests,
                 full_name='Test Person', email='test@example.com', phone='+250700000001', country='Rwanda',
                 status=Booking.Status.CONFIRMED)
         levels = [row['level'] for row in analytics.demand_periods(365)['months']]
@@ -239,9 +237,9 @@ class BookingAnalyticsTests(DataMixin, TestCase):
         self.assertIn('low', levels)
 
     def test_recommendations_list_only_bookable_dates_with_real_seats(self):
-        open_slot = TourSchedule.objects.create(package=self.package, date=tomorrow_nine(),
+        open_slot = TourSchedule.objects.create(destination=self.destination, date=tomorrow_nine(),
                                                 start_time=datetime.strptime('10:00', '%H:%M').time(), capacity=4)
-        TourSchedule.objects.create(package=self.package, date=tomorrow_nine(),
+        TourSchedule.objects.create(destination=self.destination, date=tomorrow_nine(),
                                     start_time=datetime.strptime('11:00', '%H:%M').time(), capacity=4, is_open=False)
         recommended = analytics.recommend_schedules()
         starts = [row['start'] for row in recommended]

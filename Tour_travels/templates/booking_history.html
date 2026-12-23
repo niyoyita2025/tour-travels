@@ -4,7 +4,7 @@
 {% block dash %}
 <div class="dash-head">
   <div><span class="kicker">Booking history</span><h1>My bookings</h1></div>
-  <a class="btn btn-dark" href="{% url 'packages' %}">Book another tour</a>
+  <a class="btn btn-dark" href="{% url 'destinations' %}">Book another visit</a>
 </div>
 
 <form method="get" action="{% url 'booking_history' %}" class="filter-bar" style="grid-template-columns:1fr auto">
@@ -20,12 +20,12 @@
 {% if page.object_list %}
   <div class="panel table-wrap">
     <table>
-      <thead><tr><th>Reference</th><th>Tour</th><th>Travel date</th><th>Guests</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Reference</th><th>Destination</th><th>Travel date</th><th>Guests</th><th>Status</th><th></th></tr></thead>
       <tbody>
         {% for booking in page %}
           <tr>
             <td><strong>{{ booking.reference }}</strong></td>
-            <td>{{ booking.package.title }}</td>
+            <td>{{ booking.destination.name }}</td>
             <td>{{ booking.travel_date|date:"j M Y" }}{% if booking.schedule %}<br><small>{{ booking.schedule.start_time|time:"H:i" }} · {{ booking.duration_hours }} h</small>{% endif %}</td>
             <td>{{ booking.guests }}</td>
             <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
@@ -37,6 +37,6 @@
   </div>
   {% include '_pagination.html' %}
 {% else %}
-  <div class="empty">You have no bookings{% if status %} with this status{% endif %} yet. <a class="linkish" href="{% url 'packages' %}">Browse tours</a>.</div>
+  <div class="empty">You have no bookings{% if status %} with this status{% endif %} yet. <a class="linkish" href="{% url 'destinations' %}">Browse destinations</a>.</div>
 {% endif %}
 {% endblock %}

@@ -11,7 +11,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from .forms import NotificationSettingsForm
-from .models import Booking, Notification, Review, SiteSettings, TourPackage
+from .models import Booking, Notification, Review, SiteSettings, Destination
 from .reminders import _LAST_RUN_KEY, run_if_due
 from .review_requests import send_due_review_requests
 from .tests import DataMixin
@@ -25,14 +25,14 @@ class ReviewRequestTests(DataMixin, TestCase):
     def setUp(self):
         cache.clear()
 
-    def test_guest_is_asked_once_after_the_tour(self):
+    def test_guest_is_asked_once_after_the_visit(self):
         booking = self.make_booking(status=Booking.Status.CONFIRMED, travel_date=yesterday())
         self.assertEqual(send_due_review_requests(), 1)
         self.assertEqual(mail.outbox[-1].to, ['amina@example.com'])
-        self.assertEqual(mail.outbox[-1].subject, 'How was Kigali Highlights?')
-        self.assertIn('Thank you for taking Kigali Highlights with us', mail.outbox[-1].body)
+        self.assertEqual(mail.outbox[-1].subject, 'How was Kimironko Market?')
+        self.assertIn('Thank you for visiting Kimironko Market with us', mail.outbox[-1].body)
         self.assertTrue(Notification.objects.filter(
-            recipient=self.user, link=f'{self.package.get_absolute_url()}#write-review').exists())
+            recipient=self.user, link=f'{self.destination.get_absolute_url()}#write-review').exists())
         booking.refresh_from_db()
         self.assertIsNotNone(booking.review_requested_at)
         self.assertEqual(send_due_review_requests(), 0)  # never twice
@@ -65,23 +65,22 @@ class ReviewRequestTests(DataMixin, TestCase):
 
     def test_guest_who_already_reviewed_the_tour_is_not_asked(self):
         booking = self.make_booking(status=Booking.Status.CONFIRMED, travel_date=yesterday())
-        Review.objects.create(package=self.package, user=self.user, rating=5, comment='Lovely day.')
+        Review.objects.create(destination=self.destination, user=self.user, rating=5, comment='Lovely day.')
         self.assertEqual(send_due_review_requests(), 0)
         booking.refresh_from_db()
         self.assertIsNotNone(booking.review_requested_at)  # checked once, not checked again
 
-    def test_guest_is_asked_once_per_tour_even_with_two_bookings(self):
+    def test_guest_is_asked_once_per_place_even_with_two_bookings(self):
         self.make_booking(status=Booking.Status.CONFIRMED, travel_date=yesterday())
         self.make_booking(status=Booking.Status.COMPLETED, travel_date=yesterday() - timedelta(days=3))
         self.assertEqual(send_due_review_requests(), 1)
         self.assertEqual(len(mail.outbox), 1)
 
-    def test_guest_is_asked_about_each_tour_they_took(self):
-        evening = TourPackage.objects.create(
-            title='Kigali Evening', summary='Evening tour', description='Evening.', price=self.package.price,
-            max_guests=4, category=self.category)
+    def test_guest_is_asked_about_each_place_they_took(self):
+        evening = Destination.objects.create(
+            name='Kigali Evening', description='Evening.', max_guests=4)
         self.make_booking(status=Booking.Status.CONFIRMED, travel_date=yesterday())
-        self.make_booking(status=Booking.Status.CONFIRMED, travel_date=yesterday(), package=evening)
+        self.make_booking(status=Booking.Status.CONFIRMED, travel_date=yesterday(), destination=evening)
         self.assertEqual(send_due_review_requests(), 2)
 
     def test_switched_off_requests_are_not_sent(self):

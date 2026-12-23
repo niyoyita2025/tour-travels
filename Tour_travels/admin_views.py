@@ -1,5 +1,5 @@
 """
-Administrator pages beyond the overview: bookings, payments, customers,
+Administrator pages beyond the overview: bookings, customers,
 administrator accounts, enquiries, activity log and broadcast notifications.
 
 Every view here is protected by @staff_required (administrators only).
@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,10 +18,9 @@ from django.views.decorators.http import require_POST
 from . import notifications, otp
 from .bookings import BookingUnavailable, update_booking
 from .forms import (
-    AdminAccountForm, AdminBookingForm, AdminCustomerForm, BroadcastForm, BookingStatusForm, PaymentForm,
-    PaymentStatusForm, ProfileForm,
+    AdminAccountForm, AdminBookingForm, AdminCustomerForm, BroadcastForm, ProfileForm,
 )
-from .models import ActivityLog, Booking, Inquiry, Payment, Review, UserProfile
+from .models import ActivityLog, Booking, Inquiry, Review, UserProfile
 from .views import _back, staff_required
 
 User = get_user_model()
@@ -37,13 +36,13 @@ def _paginate(request, queryset, per_page=20):
 def admin_bookings(request):
     """Every booking, filtered by status tab, by when (upcoming, today, past) and by a search."""
     today = timezone.localdate()
-    bookings = Booking.objects.select_related('package', 'user', 'schedule', 'destination')
+    bookings = Booking.objects.select_related('destination', 'user', 'schedule').prefetch_related('extra_places')
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
     when = request.GET.get('when', '')
     if q:
         bookings = bookings.filter(Q(reference__icontains=q) | Q(full_name__icontains=q)
-                                   | Q(email__icontains=q) | Q(phone__icontains=q) | Q(package__title__icontains=q))
+                                   | Q(email__icontains=q) | Q(phone__icontains=q) | Q(destination__name__icontains=q))
     if when == 'upcoming':
         bookings = bookings.filter(travel_date__gte=today).order_by('travel_date', 'schedule__start_time')
     elif when == 'today':
@@ -75,48 +74,6 @@ def whatsapp_digits(phone):
     elif digits.startswith('0'):
         digits = '250' + digits[1:]
     return digits if len(digits) >= 9 else ''
-
-
-# ---------- payments ----------
-
-@staff_required
-def admin_payments(request):
-    """Every booking with its manual payment status, balance and recorded amounts."""
-    bookings = Booking.objects.select_related('package', 'user').exclude(status=Booking.Status.CANCELLED)
-    status = request.GET.get('status', '')
-    if status in Booking.PaymentStatus.values:
-        bookings = bookings.filter(payment_status=status)
-    q = request.GET.get('q', '').strip()
-    if q:
-        bookings = bookings.filter(Q(reference__icontains=q) | Q(full_name__icontains=q))
-    return render(request, 'admin/payments.html', {
-        'page': _paginate(request, bookings),
-        'status': status,
-        'q': q,
-        'status_choices': Booking.PaymentStatus.choices,
-        'payment_status_form': PaymentStatusForm(),
-        'recorded_total': Payment.objects.aggregate(s=Sum('amount'))['s'] or 0,
-        'status_counts': [(value, label, Booking.objects.filter(payment_status=value).count())
-                          for value, label in Booking.PaymentStatus.choices],
-    })
-
-
-@staff_required
-@require_POST
-def admin_record_payment(request, pk):
-    """Record a payment received directly (cash or at the office). It is confirmed immediately."""
-    booking = get_object_or_404(Booking.objects.select_related('package', 'user'), pk=pk)
-    form = PaymentForm(request.POST, booking=booking)
-    if form.is_valid():
-        payment = form.save(commit=False)
-        payment.booking = booking
-        payment.recorded_by = request.user
-        payment.save()
-        notifications.payment_recorded(payment, actor=request.user)
-        messages.success(request, f'Recorded USD {payment.amount} for {booking.reference}.')
-    else:
-        messages.error(request, ' '.join(e for errs in form.errors.values() for e in errs))
-    return redirect('booking_detail', reference=booking.reference)
 
 
 # ---------- customers ----------
@@ -163,7 +120,7 @@ def admin_customer_detail(request, pk):
         'customer': customer,
         'form': form,
         'profile_form': profile_form,
-        'bookings': customer.bookings.select_related('package')[:50],
+        'bookings': customer.bookings.select_related('destination')[:50],
         'review_count': Review.objects.filter(user=customer).count(),
     })
 
@@ -247,7 +204,7 @@ def admin_create_admin(request):
 
 @staff_required
 def admin_inquiries(request):
-    inquiries = Inquiry.objects.select_related('package')
+    inquiries = Inquiry.objects.select_related('destination')
     state = request.GET.get('state', 'open')
     counts = {
         'open': Inquiry.objects.filter(is_resolved=False).count(),
@@ -320,9 +277,9 @@ def admin_broadcast(request):
 @staff_required
 def admin_booking_edit(request, pk):
     """Change a booking's slot, guests, duration or the client's details. Seats and time are re-checked."""
-    booking = get_object_or_404(Booking.objects.select_related('package', 'schedule', 'user'), pk=pk)
+    booking = get_object_or_404(Booking.objects.select_related('destination', 'schedule', 'user'), pk=pk)
     if request.method == 'POST':
-        form = AdminBookingForm(request.POST, package=booking.package, current=booking.schedule_id)
+        form = AdminBookingForm(request.POST, destination=booking.destination, current=booking.schedule_id)
         if form.is_valid():
             data = form.cleaned_data
             try:
@@ -330,7 +287,7 @@ def admin_booking_edit(request, pk):
                     booking, schedule=data['schedule'], guests=data['guests'],
                     duration_hours=data['duration_hours'], full_name=data['full_name'], email=data['email'],
                     phone=data['phone'], country=data['country'], special_requests=data['special_requests'],
-                    destination=data.get('destination'),
+                    extra_places=data['extra_places'],
                 )
             except BookingUnavailable as exc:
                 form.add_error(None, str(exc))
@@ -339,11 +296,11 @@ def admin_booking_edit(request, pk):
                 messages.success(request, f'Booking {booking.reference} updated. The client has been notified.')
                 return redirect('booking_detail', reference=booking.reference)
     else:
-        form = AdminBookingForm(package=booking.package, current=booking.schedule_id, initial={
+        form = AdminBookingForm(destination=booking.destination, current=booking.schedule_id, initial={
             'schedule': booking.schedule_id, 'guests': booking.guests,
             'duration_hours': booking.duration_hours, 'full_name': booking.full_name,
             'email': booking.email, 'phone': booking.phone, 'country': booking.country,
             'special_requests': booking.special_requests,
-            'destination': booking.destination_id,
+            'extra_places': booking.extra_places.all(),
         })
     return render(request, 'admin/booking_edit.html', {'booking': booking, 'form': form})

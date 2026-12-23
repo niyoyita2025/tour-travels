@@ -3,6 +3,7 @@
   <div class="form-errors">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>
 {% endif %}
 {% for field in form.visible_fields %}
+  {% if field.name == 'extra_places' %}{% if form.place_choices %}<div class="field full">{% include '_place_picker.html' %}</div>{% endif %}{% else %}
   <div class="field{% if field.errors %} has-error{% endif %}{% if field.field.widget.attrs.rows %} full{% endif %}">
     {% if field.field.widget.input_type == 'checkbox' %}
       <label class="check">{{ field }} {{ field.label }}</label>
@@ -13,4 +14,5 @@
     {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
     {{ field.errors }}
   </div>
+  {% endif %}
 {% endfor %}

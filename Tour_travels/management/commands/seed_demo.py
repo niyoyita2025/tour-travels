@@ -2,29 +2,21 @@
 Load the Explore Rwanda landing-page content into the database.
 
 Safe to run more than once: records are matched by slug and updated in place.
-Prices and FAQ answers are sample values; edit them in the admin before launch.
+The texts and FAQ answers are samples; edit them in the admin before launch.
 """
-
-from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 
-from Tour_travels.destination_tours import ensure_destination_tour
+from Tour_travels import scheduling
 from Tour_travels.models import (
-    FAQ, AboutSection, Category, CultureItem, Destination, DetailsPage, SiteSettings, TourPackage,
+    FAQ, AboutSection, CultureItem, Destination, DetailsPage, SiteSettings,
 )
 
-TOUR_PLACES = {
-    'kigali-highlights': ['imbuga-city-walk', 'kimironko-market'],
-    'kigali-full-day-discovery': ['nyamirambo', 'kigali-genocide-memorial', 'mu-marangi-biryogo'],
-    'custom-rwanda-experience': ['fazenda-sengha', 'kigali-genocide-memorial'],
-}
-
 ABOUT_SECTIONS = [
-    ('Choose a tour', 'Browse our tours or tell us your interests.'),
-    ('Pick a date and time', 'Open the booking calendar, choose a date, a starting time and how many hours you want.'),
-    ('Confirm and pay', 'We confirm availability. Payment is arranged directly with us, and your status appears on your booking.'),
-    ('Enjoy your visit', 'Meet your guide and explore Kigali at your own pace.'),
+    ('Choose a place', 'Browse the destinations and open the one you want to see first.'),
+    ('Pick a free hour', 'Choose a date and a free start time. You can add other places to the same visit.'),
+    ('Meet your guide', 'We confirm by email. Your guide shows you around for about 3 hours.'),
+    ('Tip if you enjoyed it', 'The visit is free. At the end you give your guide the tip you feel is right.'),
 ]
 
 CULTURE = [
@@ -63,52 +55,16 @@ DESTINATIONS = [
      U + 'photo-1473448912268-2022ce9509d8?auto=format&fit=crop&w=700&q=80', False),
 ]
 
-CATEGORIES = [
-    ('City Tours', 'Walking and driving tours of Kigali’s landmarks and neighbourhoods.'),
-    ('Culture & History', 'Memorials, stories and traditions that explain Rwanda’s past and present.'),
-    ('Custom Journeys', 'Personalised itineraries built around your interests.'),
-]
-
-PACKAGES = [
-    {
-        'slug': 'kigali-highlights',
-        'title': 'Kigali Highlights',
-        'category': 'City Tours',
-        'summary': 'A relaxed introduction to selected city landmarks and stories.',
-        'description': 'A relaxed introduction to selected Kigali landmarks and the stories behind them. '
-                       'Choose the attractions that interest you, with a flexible pace and meeting point.',
-        'highlights': 'Choose a few Kigali attractions\nLocal history and city context\nFlexible pace and meeting point',
-        'price': Decimal('35.00'), 'duration_days': 1, 'max_guests': 8, 'featured': False,
-    },
-    {
-        'slug': 'kigali-full-day-discovery',
-        'title': 'Kigali Full-Day Discovery',
-        'category': 'Culture & History',
-        'summary': 'Spend more time exploring the city’s history, culture and everyday life.',
-        'description': 'A full day exploring Kigali’s history, culture and everyday life, including '
-                       'markets and neighbourhoods, with plenty of time for questions.',
-        'highlights': 'Visit several selected attractions\nMarkets and neighbourhoods\nTime for questions and local insights',
-        'price': Decimal('60.00'), 'duration_days': 1, 'max_guests': 8, 'featured': True,
-    },
-    {
-        'slug': 'custom-rwanda-experience',
-        'title': 'Custom Rwanda Experience',
-        'category': 'Custom Journeys',
-        'summary': 'Tell us what interests you and we will plan a personalised itinerary.',
-        'description': 'Tell us your interests and we can discuss a personalised itinerary, including '
-                       'destinations, timing and trips beyond Kigali.',
-        'highlights': 'Choose your interests\nDiscuss destinations and timing\nAsk about trips beyond Kigali',
-        'price': Decimal('120.00'), 'duration_days': 3, 'max_guests': 10, 'featured': False,
-    },
-]
-
 FAQS = [
-    ('How do I book a tour?',
-     'Choose a tour, pick a date and number of guests, and submit the booking form. You will receive an '
-     'email with your booking reference. We confirm availability and arrangements before your visit.'),
-    ('How do I pay?',
-     'Pay by bank transfer, mobile money or cash, then record the payment on your booking page with the '
-     'transaction reference. Our team confirms each payment and emails you.'),
+    ('How do I book a visit?',
+     'Open a destination, choose a free start time and the number of guests, and submit the booking form. You '
+     'receive an email with your booking reference, and we confirm before your visit.'),
+    ('Is the visit really free?',
+     'Yes. There is nothing to pay to book or to join. If you enjoy the visit, you can tip your guide at the '
+     'end. You decide the amount.'),
+    ('Can I see more than one place?',
+     'Yes. When you book one place you can add others, and your guide takes you to them on the same visit, '
+     'which lasts about 3 hours.'),
     ('Can I cancel my booking?',
      'Yes. You can cancel a pending or confirmed booking from your booking page before the travel date. '
      'Please contact us for any changes close to your travel date.'),
@@ -122,38 +78,16 @@ FAQS = [
 
 
 class Command(BaseCommand):
-    help = 'Load the sample destinations, tours, categories and FAQs from the landing page.'
+    help = 'Load the sample destinations and FAQs from the landing page.'
 
     def handle(self, *args, **options):
-        categories = {}
-        for name, description in CATEGORIES:
-            cat, _ = Category.objects.update_or_create(name=name, defaults={'description': description})
-            categories[name] = cat
-
         for slug, name, location, description, photo, featured in DESTINATIONS:
             destination, _ = Destination.objects.update_or_create(
                 slug=slug,
                 defaults={'name': name, 'location': location, 'description': description,
                           'image_url': photo, 'is_featured': featured, 'is_active': True},
             )
-            ensure_destination_tour(destination)  # every destination has its bookable tour, with open dates
-
-        for item in PACKAGES:
-            TourPackage.objects.update_or_create(
-                slug=item['slug'],
-                defaults={
-                    'title': item['title'],
-                    'category': categories[item['category']],
-                    'summary': item['summary'],
-                    'description': item['description'],
-                    'highlights': item['highlights'],
-                    'price': item['price'],
-                    'duration_days': item['duration_days'],
-                    'max_guests': item['max_guests'],
-                    'is_featured': item['featured'],
-                    'is_active': True,
-                },
-            )
+            scheduling.open_hours(destination)  # guests can book it straight away
 
         for order, (question, answer) in enumerate(FAQS, start=1):
             FAQ.objects.update_or_create(question=question, defaults={'answer': answer, 'order': order})
@@ -161,13 +95,6 @@ class Command(BaseCommand):
         for order, (icon, title, text) in enumerate(CULTURE, start=1):
             CultureItem.objects.update_or_create(
                 title=title, defaults={'icon': icon, 'text': text, 'order': order, 'is_active': True})
-
-        # Link each demo tour to the places it visits. Only adds links, so edits made in the Control Panel stay.
-        for slug, place_slugs in TOUR_PLACES.items():
-            tour = TourPackage.objects.filter(slug=slug).first()
-            if tour is None:
-                continue
-            tour.destinations.add(*Destination.objects.filter(slug__in=place_slugs))
 
         for order, (heading, body) in enumerate(ABOUT_SECTIONS, start=1):
             AboutSection.objects.update_or_create(
@@ -177,5 +104,4 @@ class Command(BaseCommand):
         DetailsPage.load()   # creates the Details page with its default introduction
 
         self.stdout.write(self.style.SUCCESS(
-            f'Loaded {len(DESTINATIONS)} destinations, {len(PACKAGES)} tours, '
-            f'{len(CATEGORIES)} categories and {len(FAQS)} FAQs.'))
+            f'Loaded {len(DESTINATIONS)} destinations and {len(FAQS)} FAQs.'))

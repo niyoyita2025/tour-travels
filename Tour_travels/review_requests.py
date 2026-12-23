@@ -1,8 +1,8 @@
 """
-Review requests: once a tour has taken place, each guest who booked it is asked to review it.
+Review requests: once a visit has taken place, each guest who booked it is asked to review it.
 
 `send_due_review_requests()` looks at confirmed or completed bookings whose travel date has passed and that have
-not been asked about yet. A guest is asked once per tour, even if they booked it more than once, and never if they
+not been asked about yet. A guest is asked once per place, even if they booked it more than once, and never if they
 have already reviewed it. The request is an in-app notification plus an email with a link to the review form.
 It runs from:
 
@@ -19,7 +19,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 BATCH = 25  # at most this many emails per run, so a visit is never held up for long
-# Only tours that ended within this many days are asked about. Older tours are never asked, so switching this
+# Only places that ended within this many days are asked about. Older places are never asked, so switching this
 # on does not email every past guest at once.
 LOOKBACK_DAYS = 14
 
@@ -38,7 +38,7 @@ def send_due_review_requests(now=None):
                           review_requested_at__isnull=True,
                           travel_date__lt=today,
                           travel_date__gte=today - timedelta(days=LOOKBACK_DAYS))
-                  .select_related('package', 'user')
+                  .select_related('destination', 'user')
                   .order_by('travel_date', 'pk'))
     sent = 0
     for booking in candidates[:BATCH * 4]:
@@ -49,11 +49,11 @@ def send_due_review_requests(now=None):
             claimed = Booking.objects.filter(pk=booking.pk, review_requested_at__isnull=True).update(review_requested_at=now)
         if not claimed:
             continue
-        already_asked = Booking.objects.filter(user=booking.user, package=booking.package,
+        already_asked = Booking.objects.filter(user=booking.user, destination=booking.destination,
                                                review_requested_at__isnull=False).exclude(pk=booking.pk).exists()
-        already_reviewed = Review.objects.filter(user=booking.user, package=booking.package).exists()
+        already_reviewed = Review.objects.filter(user=booking.user, destination=booking.destination).exists()
         if already_asked or already_reviewed:
-            continue  # this guest was asked about this tour already, or has reviewed it
+            continue  # this guest was asked about this place already, or has reviewed it
         if notifications.review_request(booking):
             sent += 1
         else:

@@ -6,7 +6,7 @@
   <h1>{{ site.hero_title }}</h1>
   <p>{{ site.hero_text }}</p>
   <div class="hero-actions">
-    <a class="btn btn-primary" href="{% url 'packages' %}">Browse tours <span aria-hidden="true">→</span></a>
+    <a class="btn btn-primary" href="{% url 'destinations' %}">Book a free visit <span aria-hidden="true">→</span></a>
     <a class="btn btn-outline" href="#destinations">Explore destinations</a>
   </div>
   <div class="hero-note">Thoughtful local experiences · <strong>Made for curious travellers</strong></div>
@@ -22,9 +22,9 @@
       <li>Explore at a comfortable pace</li>
       <li>Learn about Rwanda's history and culture</li>
       <li>Choose the places that interest you</li>
-      <li>Arrange your visit directly with a local guide</li>
+      <li>Free visits: you tip your guide if you enjoy it</li>
     </ul>
-    <a class="btn btn-dark" href="{% url 'packages' %}">See our tours →</a>
+    <a class="btn btn-dark" href="{% url 'destinations' %}">Choose a place →</a>
   </div>
 </div></section>
 
@@ -44,25 +44,28 @@
 
 <section class="experience" id="experiences"{% if backgrounds.experiences %} style="background-image:linear-gradient(rgba(18,61,50,.9),rgba(18,61,50,.9)),url('{{ backgrounds.experiences }}');background-size:cover;background-position:center"{% endif %}><div class="container">
   <div class="section-head">
-    <span class="eyebrow">Choose your experience</span>
-    <h2>Find a Kigali tour that feels right for you.</h2>
-    <p>Pick a tour, choose your date and time, and we will confirm the details with you.</p>
+    <span class="eyebrow">How it works</span>
+    <h2>A free visit with a local guide.</h2>
+    <p>Book one place, or see several on the same visit. There is nothing to pay.</p>
   </div>
-  {% if packages %}
-    <div class="package-grid">
-      {% for package in packages %}
-        <article class="package{% if package.is_featured %} featured{% endif %}">
-          <span class="tag">{% if package.is_featured %}Explore more{% elif package.category %}{{ package.category.name }}{% else %}Tour{% endif %}</span>
-          <h3>{{ package.title }}</h3>
-          <p>{{ package.summary }}</p>
-          <ul>{% for line in package.highlight_list %}<li>{{ line }}</li>{% empty %}<li>{{ package.duration_days }} day{{ package.duration_days|pluralize }}</li>{% endfor %}</ul>
-          <a class="btn {% if not package.is_featured %}btn-outline{% endif %}" href="{% url 'tour_calendar' package.slug %}">Book now →</a>
-        </article>
-      {% endfor %}
-    </div>
-  {% else %}
-    <div class="empty">Tours will appear here soon.</div>
-  {% endif %}
+  <div class="step-grid">
+    <article class="step-card">
+      <span class="tag">Step 1</span>
+      <h3>Choose a place and hour</h3>
+      <p>Open a destination and pick a free hour. Each hour is for one group, so your guide is there for you.</p>
+    </article>
+    <article class="step-card featured">
+      <span class="tag">Step 2</span>
+      <h3>Explore together for about {{ visit_hours }} hours</h3>
+      <p>Your guide shows you around the place you booked and any others you added to the visit.</p>
+    </article>
+    <article class="step-card">
+      <span class="tag">Step 3</span>
+      <h3>Tip if you enjoyed it</h3>
+      <p>You decide the amount at the end. Want more time together? Agree it with your guide.</p>
+    </article>
+  </div>
+  <p style="margin-top:26px"><a class="btn btn-primary" href="{% url 'destinations' %}">Choose a destination →</a></p>
 </div></section>
 
 <section id="culture"{% if backgrounds.culture %} style="background-image:linear-gradient(rgba(255,255,255,.94),rgba(255,255,255,.94)),url('{{ backgrounds.culture }}');background-size:cover;background-position:center"{% endif %}><div class="container">
@@ -115,7 +118,7 @@
       <div class="form-grid">{% include '_form_fields.html' with form=form %}</div>
       <div class="form-foot">
         <button class="btn btn-dark" type="submit">Send enquiry</button>
-        <small>Please do not include passport, payment-card or other sensitive details.</small>
+        <small>Please do not include passport or other sensitive details.</small>
       </div>
     </form>
   </div>
@@ -125,6 +128,6 @@
   <span class="eyebrow">Your Rwanda story starts here</span>
   <h2>{{ site.final_cta_title }}</h2>
   <p>{{ site.final_cta_text }}</p>
-  <a class="btn btn-primary" href="{% url 'packages' %}">Plan your visit to Rwanda →</a>
+  <a class="btn btn-primary" href="{% url 'destinations' %}">Plan your visit to Rwanda →</a>
 </div></section>
 {% endblock %}

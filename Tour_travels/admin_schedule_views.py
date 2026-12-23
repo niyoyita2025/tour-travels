@@ -1,5 +1,5 @@
 """
-Administrator pages for tour schedules (dates, times and capacity) and the booking calendar.
+Administrator pages for visit times (dates, times and capacity) and the booking calendar.
 All views here are administrator-only.
 """
 
@@ -19,27 +19,27 @@ from django.views.decorators.http import require_POST
 from . import notifications, scheduling
 from .calendar_service import build_month
 from .forms import ScheduleRuleForm, TourScheduleBulkForm, TourScheduleForm, matching_dates
-from .models import Booking, ScheduleRule, TourPackage, TourSchedule
+from .models import Booking, Destination, ScheduleRule, TourSchedule
 from .views import staff_required
 
 
 @staff_required
 def admin_schedules(request):
-    schedules = TourSchedule.objects.select_related('package').annotate(
+    schedules = TourSchedule.objects.select_related('destination').annotate(
         booking_count=Count('bookings', filter=Q(bookings__status__in=['pending', 'confirmed'])),
     )
-    tour = request.GET.get('tour', '')
+    place = request.GET.get('place', '')
     show = request.GET.get('show', 'upcoming')
-    if tour.isdigit():
-        schedules = schedules.filter(package_id=int(tour))
+    if place.isdigit():
+        schedules = schedules.filter(destination_id=int(place))
     if show == 'upcoming':
         schedules = schedules.filter(date__gte=timezone.localdate())
     elif show == 'past':
         schedules = schedules.filter(date__lt=timezone.localdate()).order_by('-date', 'start_time')
     return render(request, 'admin/schedules.html', {
         'schedules': schedules[:300],
-        'tours': TourPackage.objects.order_by('title'),
-        'tour': tour,
+        'places': Destination.objects.order_by('name'),
+        'place': place,
         'show': show,
     })
 
@@ -58,15 +58,15 @@ def admin_schedule_form(request, pk=None):
                 was = f'{old[0]:%d %b %Y} at {old[1]:%H:%M}'
                 affected = Booking.objects.filter(
                     schedule=item, status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED],
-                ).select_related('package', 'schedule')
+                ).select_related('destination', 'schedule')
                 for booking in affected:
                     notifications.schedule_changed(booking, was, actor=request.user)
                 if affected:
                     messages.info(request, f'{len(affected)} customer(s) on this time were emailed about the change.')
             verb = 'Updated' if schedule else 'Added'
             notifications.log_activity(request.user, 'schedule.saved',
-                                       f'{verb} tour date: {item} (capacity {item.capacity})')
-            messages.success(request, f'{verb} tour date: {item.date:%d %b %Y} {item.start_time:%H:%M}, '
+                                       f'{verb} visit time: {item} (capacity {item.capacity})')
+            messages.success(request, f'{verb} visit time: {item.date:%d %b %Y} {item.start_time:%H:%M}, '
                                       f'capacity {item.capacity}.')
             return redirect('admin_schedules')
         messages.error(request, 'Please fix the highlighted fields.')
@@ -78,7 +78,7 @@ def admin_schedule_form(request, pk=None):
 SPAN_DAYS = 30  # the range the add-dates form starts with
 WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 # Client details never appear on the calendar. They are removed before the page is built.
-PRIVATE_BOOKING_FIELDS = ('email', 'phone', 'payment')
+PRIVATE_BOOKING_FIELDS = ('email', 'phone')
 
 
 def _create_dates(data):
@@ -91,7 +91,7 @@ def _create_dates(data):
         for day in matching_dates(data['start_date'], data['end_date'], data['weekdays']):
             for start in data['start_times']:
                 _, was_created = TourSchedule.objects.get_or_create(
-                    package=data['package'], date=day, start_time=start,
+                    destination=data['destination'], date=day, start_time=start,
                     defaults={'capacity': data['capacity'], 'is_open': data['is_open']},
                 )
                 created += was_created
@@ -109,17 +109,17 @@ def admin_schedule_bulk(request):
         data = form.cleaned_data
         created, skipped = _create_dates(data)
         notifications.log_activity(request.user, 'schedule.bulk',
-                                   f'Added {created} tour date(s) for {data["package"].title}')
-        text = f'Added {created} date(s) for {data["package"].title}.'
+                                   f'Added {created} visit time(s) for {data["destination"].name}')
+        text = f'Added {created} date(s) for {data["destination"].name}.'
         if skipped:
             text += f' {skipped} already existed and were left unchanged.'
         messages.success(request, text)
-        return redirect(f"{reverse('admin_calendar')}?tour={data['package'].pk}"
+        return redirect(f"{reverse('admin_calendar')}?place={data['destination'].pk}"
                         f"&month={data['start_date']:%Y-%m}")
     messages.error(request, 'No dates were added. Please fix the highlighted fields.')
     today = timezone.localdate()
     year, month = _month_from_value(request.POST.get('start_date', '')[:7], today)
-    return _calendar_page(request, _tour_from_value(request.POST.get('package')), year, month, '', form)
+    return _calendar_page(request, _destination_from_value(request.POST.get('destination')), year, month, '', form)
 
 
 @staff_required
@@ -150,45 +150,45 @@ def admin_schedule_delete(request, pk):
         messages.error(request, f'"{label}" has bookings, so it cannot be deleted. '
                                 'Close the slot instead so no new clients can book it.')
     else:
-        notifications.log_activity(request.user, 'schedule.deleted', f'Deleted tour date: {label}')
+        notifications.log_activity(request.user, 'schedule.deleted', f'Deleted visit time: {label}')
         messages.success(request, f'Deleted "{label}".')
     return redirect('admin_schedules')
 
 
 @staff_required
 def admin_scheduling(request):
-    """Every tour, with its automatic timetable where it has one."""
-    rules = {rule.package_id: rule for rule in ScheduleRule.objects.all()}
-    rows = [{'package': package, 'rule': rules.get(package.pk)}
-            for package in TourPackage.objects.order_by('title')]
+    """Every place, with its automatic timetable where it has one."""
+    rules = {rule.destination_id: rule for rule in ScheduleRule.objects.all()}
+    rows = [{'destination': destination, 'rule': rules.get(destination.pk)}
+            for destination in Destination.objects.order_by('name')]
     return render(request, 'admin/scheduling.html', {'rows': rows})
 
 
 @staff_required
-def admin_scheduling_edit(request, package_id):
-    """Set a tour's timetable: start times, interval, tour length, operating days, capacity and group sizes."""
-    package = get_object_or_404(TourPackage, pk=package_id)
-    rule = ScheduleRule.objects.filter(package=package).first() or ScheduleRule(package=package)
+def admin_scheduling_edit(request, destination_id):
+    """Set a place's timetable: start times, interval, visit length, operating days, capacity and group sizes."""
+    destination = get_object_or_404(Destination, pk=destination_id)
+    rule = ScheduleRule.objects.filter(destination=destination).first() or ScheduleRule(destination=destination)
     if request.method == 'POST':
-        form = ScheduleRuleForm(request.POST, instance=rule, package=package)
+        form = ScheduleRuleForm(request.POST, instance=rule, destination=destination)
         if form.is_valid():
             with transaction.atomic():
                 rule = form.save()
-                added, removed = scheduling.sync_rule(package)
+                added, removed = scheduling.sync_rule(destination)
             notifications.log_activity(
                 request.user, 'schedule.rule',
-                f'Saved the timetable for {package.title}: {len(rule.start_times())} start times a day, '
+                f'Saved the timetable for {destination.name}: {len(rule.start_times())} start times a day, '
                 f'{added} opened, {removed} removed')
-            messages.success(request, f'Timetable saved for "{package.title}". {added} new start time(s) opened'
+            messages.success(request, f'Timetable saved for "{destination.name}". {added} new start time(s) opened'
                                       f' and {removed} unbooked time(s) that no longer fit were removed.')
             return redirect('admin_scheduling')
         messages.error(request, 'Please fix the highlighted fields.')
     else:
-        form = ScheduleRuleForm(instance=rule, package=package)
+        form = ScheduleRuleForm(instance=rule, destination=destination)
     saved = rule.pk is not None
     return render(request, 'admin/scheduling_form.html', {
         'form': form,
-        'package': package,
+        'destination': destination,
         'rule': rule if saved else None,
         'times': rule.start_times() if saved else [],
     })
@@ -196,20 +196,20 @@ def admin_scheduling_edit(request, package_id):
 
 @staff_required
 @require_POST
-def admin_scheduling_off(request, package_id):
-    """Stop automatic dates for a tour. Booked times are kept; unbooked future times are removed."""
-    package = get_object_or_404(TourPackage, pk=package_id)
+def admin_scheduling_off(request, destination_id):
+    """Stop automatic dates for a place. Booked times are kept; unbooked future times are removed."""
+    destination = get_object_or_404(Destination, pk=destination_id)
     with transaction.atomic():
-        removed = scheduling.turn_off(package)
-    notifications.log_activity(request.user, 'schedule.rule_off', f'Stopped the automatic timetable for {package.title}')
-    messages.success(request, f'Automatic dates stopped for "{package.title}". {removed} unbooked time(s) removed; '
+        removed = scheduling.turn_off(destination)
+    notifications.log_activity(request.user, 'schedule.rule_off', f'Stopped the automatic timetable for {destination.name}')
+    messages.success(request, f'Automatic dates stopped for "{destination.name}". {removed} unbooked time(s) removed; '
                               'booked times were kept.')
     return redirect('admin_scheduling')
 
 
-def _tour_from_value(value):
+def _destination_from_value(value):
     if value and str(value).isdigit():
-        return TourPackage.objects.filter(pk=int(value)).first()
+        return Destination.objects.filter(pk=int(value)).first()
     return None
 
 
@@ -224,9 +224,9 @@ def _month_from_value(value, today):
     return today.year, today.month
 
 
-def _bulk_defaults(package, start):
+def _bulk_defaults(destination, start):
     return {
-        'package': package.pk if package else None,
+        'destination': destination.pk if destination else None,
         'start_date': start,
         'end_date': start + timedelta(days=SPAN_DAYS - 1),
         'weekdays': [str(day) for day in range(7)],
@@ -236,9 +236,9 @@ def _bulk_defaults(package, start):
     }
 
 
-def _calendar_page(request, package, year, month, selected_iso, form):
+def _calendar_page(request, destination, year, month, selected_iso, form):
     today = timezone.localdate()
-    cal = build_month(year, month, package, today, with_bookings=True)
+    cal = build_month(year, month, destination, today, with_bookings=True)
     selected_day = next((d for w in cal['weeks'] for d in w if d['iso'] == selected_iso and d['in_month']), None)
     if selected_day is not None:
         for booking in selected_day['bookings']:
@@ -246,9 +246,9 @@ def _calendar_page(request, package, year, month, selected_iso, form):
                 booking.pop(field, None)
     return render(request, 'admin/calendar.html', {
         'cal': cal,
-        'tours': TourPackage.objects.order_by('title'),
-        'tour': package,
-        'tour_query': f'tour={package.pk}&' if package else '',
+        'places': Destination.objects.order_by('name'),
+        'place': destination,
+        'place_query': f'place={destination.pk}&' if destination else '',
         'selected_day': selected_day,
         'weekday_names': WEEKDAY_NAMES,
         'form': form,
@@ -259,11 +259,11 @@ def _calendar_page(request, package, year, month, selected_iso, form):
 def admin_calendar(request):
     """The booking calendar: each month's dates and bookings, with the form for adding many dates."""
     today = timezone.localdate()
-    tour_value = request.GET.get('tour', '')
-    package = _tour_from_value(tour_value)
-    if tour_value and package is None:
+    place_value = request.GET.get('place', '')
+    destination = _destination_from_value(place_value)
+    if place_value and destination is None:
         raise Http404
     year, month = _month_from_value(request.GET.get('month', ''), today)
     start = today if (year, month) == (today.year, today.month) else date(year, month, 1)
-    form = TourScheduleBulkForm(initial=_bulk_defaults(package, start))
-    return _calendar_page(request, package, year, month, request.GET.get('date', ''), form)
+    form = TourScheduleBulkForm(initial=_bulk_defaults(destination, start))
+    return _calendar_page(request, destination, year, month, request.GET.get('date', ''), form)

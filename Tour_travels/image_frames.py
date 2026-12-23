@@ -23,7 +23,6 @@ BACKGROUND_FRAMES = {
     'culture': (1600, 900),
     'booking': (1600, 900),
     'final_cta': (1920, 560),
-    'tours_page': (1800, 450),
     'destinations_page': (1800, 450),
     'about': (1800, 450),
     'contact': (1800, 450),

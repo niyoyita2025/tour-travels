@@ -1,5 +1,5 @@
 """
-Seat accounting and time conflicts for tour bookings. This is the only module that changes
+Seat accounting and time conflicts for visit bookings. This is the only module that changes
 seats_booked, and the only place that decides whether a booking may be saved.
 
 Every availability decision is made here, on the server, inside a database transaction.
@@ -16,8 +16,8 @@ Two rules protect the calendar:
    seat cannot both succeed, on any database. A database CHECK constraint is a second guard.
 
 2. Time. A booking occupies a window: its start time for its duration in hours. For one
-   tour on one date, a new booking may not overlap a booking that starts at a DIFFERENT
-   time (that is a conflict: the tour is already reserved). Bookings at the SAME start time
+   place on one date, a new booking may not overlap a booking that starts at a DIFFERENT
+   time (that is a conflict: the place is already reserved). Bookings at the SAME start time
    share that slot and are limited by its capacity instead.
 
 Reservation policy:
@@ -34,7 +34,7 @@ from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from . import notifications
-from .models import HOLDING_STATUSES, Booking, ScheduleRule, TourPackage, TourSchedule
+from .models import HOLDING_STATUSES, VISIT_HOURS, Booking, Destination, ScheduleRule, TourSchedule
 
 
 class BookingUnavailable(Exception):
@@ -74,17 +74,17 @@ def _taken_message(schedule):
     return GROUP_TAKEN_MESSAGE if schedule.group_only else FULL_MESSAGE
 
 
-def _lock_tour(package_id):
-    """Serialise bookings for one tour, so the daily guest total is checked against every saved booking."""
-    TourPackage.objects.select_for_update().only('pk').get(pk=package_id)
+def _lock_destination(destination_id):
+    """Serialise bookings for one place, so the daily guest total is checked against every saved booking."""
+    Destination.objects.select_for_update().only('pk').get(pk=destination_id)
 
 
-def _check_daily_capacity(package, travel_date, guests, exclude_booking_id=None):
-    """A date holds at most the timetable's daily capacity of guests. Call while the tour row is locked."""
-    rule = ScheduleRule.objects.filter(package=package).first()
+def _check_daily_capacity(destination, travel_date, guests, exclude_booking_id=None):
+    """A date holds at most the timetable's daily capacity of guests. Call while the place row is locked."""
+    rule = ScheduleRule.objects.filter(destination=destination).first()
     if rule is None:
         return
-    holding = Booking.objects.filter(package=package, travel_date=travel_date, status__in=HOLDING_STATUSES)
+    holding = Booking.objects.filter(destination=destination, travel_date=travel_date, status__in=HOLDING_STATUSES)
     if exclude_booking_id is not None:
         holding = holding.exclude(pk=exclude_booking_id)
     already = holding.aggregate(total=Sum('guests'))['total'] or 0
@@ -104,15 +104,15 @@ def check_slot_open(schedule):
         raise BookingUnavailable(_taken_message(schedule))
 
 
-def find_conflict(package, travel_date, start_minutes, duration_hours,
+def find_conflict(destination, travel_date, start_minutes, duration_hours,
                   exclude_schedule_id=None, exclude_booking_id=None):
     """
-    The first other active booking for this tour on this date whose time overlaps the
+    The first other active booking for this place on this date whose time overlaps the
     requested window at a different start time. Returns None when the time is free.
     """
     end_minutes = start_minutes + duration_hours * 60
     candidates = (Booking.objects
-                  .filter(package=package, travel_date=travel_date, schedule__isnull=False,
+                  .filter(destination=destination, travel_date=travel_date, schedule__isnull=False,
                           status__in=HOLDING_STATUSES)
                   .select_related('schedule'))
     if exclude_booking_id is not None:
@@ -128,7 +128,7 @@ def find_conflict(package, travel_date, start_minutes, duration_hours,
 
 def _conflict_message(other):
     start, end = other.window_minutes
-    return (f'This tour is already reserved from {_clock(start)} to {_clock(end)} on this date. '
+    return (f'This place is already reserved from {_clock(start)} to {_clock(end)} on this date. '
             'Please choose a shorter duration or a different time.')
 
 
@@ -136,7 +136,13 @@ def _slot_start_minutes(schedule):
     return schedule.start_time.hour * 60 + schedule.start_time.minute
 
 
-def create_booking(*, user, schedule, guests, duration_hours=2, status=Booking.Status.PENDING, **fields):
+def _set_extra_places(booking, places):
+    """The other places of the visit. The booked destination itself is never listed twice."""
+    booking.extra_places.set([place for place in places if place.pk != booking.destination_id])
+
+
+def create_booking(*, user, schedule, guests, duration_hours=VISIT_HOURS, status=Booking.Status.PENDING,
+                   extra_places=(), **fields):
     """
     Reserve seats, check the time, and save a new booking in one transaction.
     Raises BookingUnavailable if the slot is closed, full, overlaps another reservation,
@@ -146,16 +152,16 @@ def create_booking(*, user, schedule, guests, duration_hours=2, status=Booking.S
     holds = status in HOLDING_STATUSES
     with transaction.atomic():
         if holds:
-            _lock_tour(schedule.package_id)
-            _check_daily_capacity(schedule.package, schedule.date, guests)
-            other = find_conflict(schedule.package, schedule.date, _slot_start_minutes(schedule),
+            _lock_destination(schedule.destination_id)
+            _check_daily_capacity(schedule.destination, schedule.date, guests)
+            other = find_conflict(schedule.destination, schedule.date, _slot_start_minutes(schedule),
                                   duration_hours, exclude_schedule_id=schedule.pk)
             if other is not None:
                 raise BookingUnavailable(_conflict_message(other))
             if not _reserve(schedule.pk, guests):
                 raise BookingUnavailable(_taken_message(schedule))
         booking = Booking(
-            user=user, package=schedule.package, schedule=schedule, travel_date=schedule.date,
+            user=user, destination=schedule.destination, schedule=schedule, travel_date=schedule.date,
             guests=guests, duration_hours=duration_hours, status=status, **fields,
         )
         if status == Booking.Status.PENDING:
@@ -165,10 +171,11 @@ def create_booking(*, user, schedule, guests, duration_hours=2, status=Booking.S
                 booking.save()
         except IntegrityError as exc:
             raise BookingUnavailable(DUPLICATE_MESSAGE) from exc
+        _set_extra_places(booking, extra_places)
     return booking
 
 
-def update_booking(booking, *, schedule, guests, duration_hours, **fields):
+def update_booking(booking, *, schedule, guests, duration_hours, extra_places=None, **fields):
     """
     Move or change an existing booking (administrators): another slot, guests, or duration.
     Seats and time are re-checked, and the old seats are released only if the change succeeds.
@@ -180,9 +187,9 @@ def update_booking(booking, *, schedule, guests, duration_hours, **fields):
         if schedule.pk != booking.schedule_id:
             check_slot_open(schedule)
         if holding:
-            _lock_tour(schedule.package_id)
-            _check_daily_capacity(schedule.package, schedule.date, guests, exclude_booking_id=booking.pk)
-            other = find_conflict(schedule.package, schedule.date, _slot_start_minutes(schedule),
+            _lock_destination(schedule.destination_id)
+            _check_daily_capacity(schedule.destination, schedule.date, guests, exclude_booking_id=booking.pk)
+            other = find_conflict(schedule.destination, schedule.date, _slot_start_minutes(schedule),
                                   duration_hours, exclude_schedule_id=schedule.pk,
                                   exclude_booking_id=booking.pk)
             if other is not None:
@@ -191,7 +198,7 @@ def update_booking(booking, *, schedule, guests, duration_hours, **fields):
                 raise BookingUnavailable(_taken_message(schedule))
         values = {
             'schedule': schedule, 'travel_date': schedule.date, 'guests': guests,
-            'duration_hours': duration_hours, 'total_price': booking.package.price * guests,
+            'duration_hours': duration_hours,
             'updated_at': timezone.now(), **fields,
         }
         try:
@@ -199,6 +206,8 @@ def update_booking(booking, *, schedule, guests, duration_hours, **fields):
                 Booking.objects.filter(pk=booking.pk).update(**values)
         except IntegrityError as exc:
             raise BookingUnavailable(DUPLICATE_MESSAGE) from exc
+        if extra_places is not None:
+            _set_extra_places(booking, extra_places)
     booking.refresh_from_db()
     return booking
 
@@ -216,8 +225,8 @@ def set_booking_status(booking, new_status):
             was_holding = old_status in HOLDING_STATUSES
             will_hold = new_status in HOLDING_STATUSES
             if will_hold and not was_holding:
-                _lock_tour(booking.package_id)
-                _check_daily_capacity(booking.package, booking.travel_date, booking.guests,
+                _lock_destination(booking.destination_id)
+                _check_daily_capacity(booking.destination, booking.travel_date, booking.guests,
                                       exclude_booking_id=booking.pk)
                 if not _reserve(booking.schedule_id, booking.guests):
                     raise BookingUnavailable('There are no seats left on this date to reopen this booking.')
@@ -260,7 +269,7 @@ def expire_stale_holds(now=None):
             ).update(status=Booking.Status.EXPIRED, updated_at=now)
             if not changed:
                 continue
-            booking = Booking.objects.select_related('schedule', 'package', 'user').get(pk=pk)
+            booking = Booking.objects.select_related('schedule', 'destination', 'user').get(pk=pk)
             if booking.schedule_id:
                 _release(booking.schedule_id, booking.guests)
             expired.append(booking)

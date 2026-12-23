@@ -92,7 +92,7 @@ class SingleSignInTests(ControlPanelTestCase):
         self.client.force_login(self.staff)
         page = self.client.get(reverse('admin_dashboard'))
         for name in ['background_manage', 'site_settings', 'about_manage', 'details_manage', 'contact_manage',
-                     'admin_payments', 'admin_inquiries', 'admin_bookings', 'admin_calendar']:
+                     'admin_inquiries', 'admin_bookings', 'admin_calendar']:
             with self.subTest(area=name):
                 self.assertContains(page, reverse(name))
         self.assertContains(page, reverse('content_list', args=['social']))
@@ -254,16 +254,16 @@ class ContactTests(ControlPanelTestCase):
         self.client.force_login(self.staff)
         self.client.post(reverse('contact_manage'), {
             'contact_intro': 'Hi', 'contact_email': 'hello@example.com', 'contact_phone': '+250 788 000 111',
-            'contact_address': 'Kigali', 'whatsapp_number': '+250 (788) 000-111', 'payment_phone': ''})
+            'contact_address': 'Kigali', 'whatsapp_number': '+250 (788) 000-111'})
         self.assertEqual(SiteSettings.load().whatsapp_number, '250788000111')
         self.client.post(reverse('contact_manage'), {
             'contact_intro': 'Hi', 'contact_email': '', 'contact_phone': '', 'contact_address': '',
-            'whatsapp_number': 'call me', 'payment_phone': ''})
+            'whatsapp_number': 'call me'})
         self.assertEqual(SiteSettings.load().whatsapp_number, '250788000111')  # invalid value not saved
 
     def test_visitor_message_is_saved_and_listed_for_administrators(self):
         self.client.post(reverse('contact'), {'name': 'Lee', 'email': 'lee@example.com', 'phone': '',
-                                              'package': '', 'message': 'Are you open on Sundays?'})
+                                              'destination': '', 'message': 'Are you open on Sundays?'})
         self.client.force_login(self.staff)
         self.assertContains(self.client.get(reverse('admin_inquiries')), 'Are you open on Sundays?')
 
@@ -330,7 +330,7 @@ class FaqManagementTests(ControlPanelTestCase):
 
 class BookingDurationTests(ControlPanelTestCase):
     def post_booking(self, schedule, **data):
-        return self.client.post(reverse('book_package', args=[self.package.slug]),
+        return self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                 self.booking_data(schedule=schedule.pk, **data))
 
     def test_submitting_shows_a_summary_before_anything_is_saved(self):
@@ -384,7 +384,7 @@ class BookingDurationTests(ControlPanelTestCase):
         covered = self.slot(capacity=10, start_time=clock(10, 0), days=20)
         self.hold(self.other, early, guests=1, duration=3, status=Booking.Status.CONFIRMED)
         self.client.force_login(self.user)
-        feed = self.client.get(reverse('tour_availability', args=[self.package.slug]),
+        feed = self.client.get(reverse('visit_availability', args=[self.destination.slug]),
                                {'month': covered.date.strftime('%Y-%m')}).json()
         self.assertFalse(feed['slots'][str(covered.pk)]['bookable'])
 
@@ -490,13 +490,13 @@ class ControlPanelCrawlTests(ControlPanelTestCase):
         booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
         self.client.force_login(self.staff)
         names = ['admin_dashboard', 'background_manage', 'site_settings', 'about_manage', 'details_manage',
-                 'contact_manage', 'admin_bookings', 'admin_calendar', 'admin_payments', 'admin_inquiries',
+                 'contact_manage', 'admin_bookings', 'admin_calendar', 'admin_inquiries',
                  'admin_customers', 'admin_create', 'admin_activity', 'content_index', 'notifications',
                  'admin_schedules']
         for name in names:
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
-        for section in ['destinations', 'tours', 'categories', 'reviews', 'faqs', 'culture', 'cohosts',
+        for section in ['destinations', 'reviews', 'faqs', 'culture', 'cohosts',
                         'social', 'contact_details', 'about_sections', 'detail_photos', 'detail_books',
                         'detail_links', 'detail_sections']:
             with self.subTest(section=section):

@@ -1,6 +1,6 @@
 """
 The administrator booking calendar: adding many dates in one step, opening and closing start times, and what
-the calendar shows. Client contact details and payment status never appear on the calendar.
+the calendar shows. Client contact details never appear on the calendar.
 """
 
 from datetime import time, timedelta
@@ -37,7 +37,7 @@ class AddManyDatesTests(DataMixin, TestCase):
 
     def post_dates(self, **overrides):
         data = {
-            'package': self.package.pk,
+            'destination': self.destination.pk,
             'start_date': self.start.isoformat(),
             'end_date': (self.start + timedelta(days=13)).isoformat(),
             'weekdays': ALL_DAYS,
@@ -50,13 +50,13 @@ class AddManyDatesTests(DataMixin, TestCase):
 
     def test_every_date_is_created_at_every_chosen_start_time(self):
         response = self.post_dates()
-        self.assertEqual(TourSchedule.objects.filter(package=self.package).count(), 14 * 2)
-        self.assertEqual(TourSchedule.objects.filter(package=self.package, start_time=time(12, 0)).count(), 14)
-        self.assertRedirects(response, f"{reverse('admin_calendar')}?tour={self.package.pk}&month={self.start:%Y-%m}",
+        self.assertEqual(TourSchedule.objects.filter(destination=self.destination).count(), 14 * 2)
+        self.assertEqual(TourSchedule.objects.filter(destination=self.destination, start_time=time(12, 0)).count(), 14)
+        self.assertRedirects(response, f"{reverse('admin_calendar')}?place={self.destination.pk}&month={self.start:%Y-%m}",
                              fetch_redirect_response=False)
 
     def test_dates_that_already_exist_are_kept_and_reported(self):
-        existing = TourSchedule.objects.create(package=self.package, date=self.start, start_time=time(9, 0), capacity=3)
+        existing = TourSchedule.objects.create(destination=self.destination, date=self.start, start_time=time(9, 0), capacity=3)
         response = self.post_dates(end_date=self.start.isoformat(), start_times=['09:00'])
         self.assertContains(self.client.get(response.url), 'already existed')
         existing.refresh_from_db()
@@ -100,7 +100,7 @@ class CalendarPageTests(DataMixin, TestCase):
     def setUp(self):
         self.client.force_login(self.staff)
         self.day = soon(2)
-        self.schedule = TourSchedule.objects.create(package=self.package, date=self.day, start_time=time(10, 0),
+        self.schedule = TourSchedule.objects.create(destination=self.destination, date=self.day, start_time=time(10, 0),
                                                     capacity=5)
         self.booking = create_booking(user=self.user, schedule=self.schedule, guests=2, duration_hours=3,
                                       full_name='Amina Test', email='amina-private@example.com',
@@ -126,17 +126,17 @@ class CalendarPageTests(DataMixin, TestCase):
         self.assertContains(response, 'acal-form')
 
     def test_an_unknown_tour_filter_is_not_found(self):
-        response = self.client.get(reverse('admin_calendar'), {'tour': '999999'})
+        response = self.client.get(reverse('admin_calendar'), {'place': '999999'})
         self.assertEqual(response.status_code, 404)
 
 
 class OpenCloseStartTimeTests(DataMixin, TestCase):
     def setUp(self):
         self.client.force_login(self.staff)
-        self.schedule = TourSchedule.objects.create(package=self.package, date=soon(3), start_time=time(9, 0),
+        self.schedule = TourSchedule.objects.create(destination=self.destination, date=soon(3), start_time=time(9, 0),
                                                     capacity=4)
         self.url = reverse('admin_schedule_toggle', args=[self.schedule.pk])
-        self.calendar = f"{reverse('admin_calendar')}?tour={self.package.pk}"
+        self.calendar = f"{reverse('admin_calendar')}?place={self.destination.pk}"
 
     def test_closing_and_reopening_a_start_time_returns_to_the_calendar(self):
         response = self.client.post(self.url, {'next': self.calendar})

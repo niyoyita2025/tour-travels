@@ -31,7 +31,7 @@
           </div>
         </header>
 
-        {% if inquiry.package %}<p class="adm-tour">About the tour: <strong>{{ inquiry.package.title }}</strong></p>{% endif %}
+        {% if inquiry.destination %}<p class="adm-tour">About: <strong>{{ inquiry.destination.name }}</strong></p>{% endif %}
         <blockquote class="adm-quote">{{ inquiry.message|linebreaksbr }}</blockquote>
 
         <div class="adm-reply">

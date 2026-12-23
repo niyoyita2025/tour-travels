@@ -18,13 +18,13 @@
   <aside class="panel">
     <h2>Your selection</h2>
     <dl class="summary-list">
-      <div><dt>Tour</dt><dd>{{ package.title }}</dd></div>
+      <div><dt>Destination</dt><dd>{{ destination.name }}</dd></div>
       <div><dt>Date</dt><dd>{{ schedule.date|date:"l j F Y" }}</dd></div>
       <div><dt>Time</dt><dd>{{ schedule.start_time|time:"H:i" }}</dd></div>
       <div><dt>Guests</dt><dd>{{ guests }}</dd></div>
-      <div><dt>Seats left</dt><dd>{{ schedule.seats_remaining }}</dd></div>
+      <div><dt>Room for</dt><dd>{{ schedule.seats_remaining }} guests</dd></div>
     </dl>
-    <p style="margin-top:14px"><a class="linkish" href="{% url 'tour_calendar' package.slug %}?date={{ schedule.date|date:'Y-m-d' }}">← Choose a different date</a></p>
+    <p style="margin-top:14px"><a class="linkish" href="{% url 'visit_calendar' destination.slug %}?date={{ schedule.date|date:'Y-m-d' }}">← Choose a different date</a></p>
   </aside>
 </div></section>
 {% endblock %}

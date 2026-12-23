@@ -1,10 +1,9 @@
-﻿import io
+import io
 import re
 import shutil
 import tempfile
 from datetime import timedelta
 from datetime import time as clock
-from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
@@ -23,8 +22,8 @@ from django.utils.http import urlsafe_base64_encode
 from .bookings import BookingUnavailable, create_booking, expire_stale_holds, set_booking_status
 from .calendar_service import availability_payload
 from .models import (
-    FAQ, ActivityLog, Booking, Category, CultureItem, Destination, Inquiry, Notification, Payment, Review,
-    CoHost, SiteSettings, SocialLink, TourPackage, TourSchedule, UserProfile,
+    FAQ, ActivityLog, Booking, CultureItem, Destination, Inquiry, Notification, Review,
+    CoHost, SiteSettings, SocialLink, TourSchedule, UserProfile,
 )
 from .otp_testing import code_post, emailed_code
 
@@ -39,31 +38,26 @@ def future(days=7):
 class DataMixin:
     @classmethod
     def setUpTestData(cls):
-        cls.category = Category.objects.create(name='City Tours')
-        cls.destination = Destination.objects.create(name='Kimironko Market', description='A busy market.')
-        cls.package = TourPackage.objects.create(
-            title='Kigali Highlights', summary='Intro tour', description='Half day tour.',
-            price=Decimal('35.00'), max_guests=4, category=cls.category,
-            highlights='One\nTwo\n\nThree',
-        )
-        cls.package.destinations.add(cls.destination)
+        cls.destination = Destination.objects.create(
+            name='Kimironko Market', description='A busy market.', max_guests=4)
+        cls.place = Destination.objects.create(name='Nyamirambo Walk', description='A lively neighbourhood.')
         cls.user = User.objects.create_user('amina', 'amina@example.com', PASSWORD, first_name='Amina')
         cls.other = User.objects.create_user('ben', 'ben@example.com', PASSWORD)
         cls.staff = User.objects.create_user('staffer', 'staff@example.com', PASSWORD, is_staff=True)
 
-    def make_booking(self, user=None, status=Booking.Status.PENDING, guests=2, travel_date=None, package=None):
+    def make_booking(self, user=None, status=Booking.Status.PENDING, guests=2, travel_date=None, destination=None):
         return Booking.objects.create(
-            user=user or self.user, package=package or self.package,
+            user=user or self.user, destination=destination or self.destination,
             travel_date=travel_date or future(), guests=guests,
             full_name='Amina K', email='amina@example.com', phone='+250700000000', country='Rwanda',
             status=status,
         )
 
-    def slot(self, capacity=10, days=7, package=None, start_time=None):
+    def slot(self, capacity=10, days=7, destination=None, start_time=None):
         """A bookable date and time for a tour (created once, then reused)."""
         from datetime import time as clock
         schedule, _ = TourSchedule.objects.get_or_create(
-            package=package or self.package, date=future(days), start_time=start_time or clock(9, 0),
+            destination=destination or self.destination, date=future(days), start_time=start_time or clock(9, 0),
             defaults={'capacity': capacity},
         )
         return schedule
@@ -71,7 +65,7 @@ class DataMixin:
     def booking_form_data(self, **overrides):
         data = {
             'travel_date': future().isoformat(), 'guests': 2, 'duration_hours': 2, 'confirm': '1',
-            'destination': self.destination.pk, 'full_name': 'Amina K',
+            'full_name': 'Amina K',
             'email': 'amina@example.com', 'phone': '+250700000000', 'country': 'Rwanda',
             'special_requests': '',
         }
@@ -83,14 +77,6 @@ class ModelTests(DataMixin, TestCase):
     def test_profile_created_with_user(self):
         self.assertTrue(UserProfile.objects.filter(user=self.user).exists())
 
-    def test_total_price_is_snapshot_at_booking_time(self):
-        booking = self.make_booking(guests=2)
-        self.assertEqual(booking.total_price, Decimal('70.00'))
-        self.package.price = Decimal('100.00')
-        self.package.save()
-        booking.refresh_from_db()
-        self.assertEqual(booking.total_price, Decimal('70.00'))
-
     def test_reference_is_generated_and_unique(self):
         first, second = self.make_booking(), self.make_booking()
         self.assertTrue(first.reference.startswith('ER'))
@@ -98,46 +84,26 @@ class ModelTests(DataMixin, TestCase):
         self.assertNotEqual(first.reference, second.reference)
 
     def test_guest_limit_is_enforced(self):
-        booking = Booking(user=self.user, package=self.package, travel_date=future(), guests=5,
+        booking = Booking(user=self.user, destination=self.destination, travel_date=future(), guests=5,
                           full_name='A', email='a@example.com', phone='1', country='RW')
         with self.assertRaises(ValidationError):
             booking.clean()
 
     def test_past_travel_date_is_rejected_for_new_booking(self):
-        booking = Booking(user=self.user, package=self.package, travel_date=timezone.localdate() - timedelta(days=1),
+        booking = Booking(user=self.user, destination=self.destination, travel_date=timezone.localdate() - timedelta(days=1),
                           guests=1, full_name='A', email='a@example.com', phone='1', country='RW')
         with self.assertRaises(ValidationError):
             booking.clean()
 
-    def test_payment_status_is_set_by_staff_and_balance_comes_from_recorded_amounts(self):
-        booking = self.make_booking(guests=2)  # total 70
-        self.assertEqual(booking.payment_status, Booking.PaymentStatus.UNPAID)
-        Payment.objects.create(booking=booking, amount=Decimal('35'))
-        self.assertEqual(booking.amount_paid, Decimal('35'))
-        self.assertEqual(booking.balance_due, Decimal('35'))
-        # Recording money never changes the status by itself.
-        self.assertEqual(booking.payment_state, 'unpaid')
-        booking.payment_status = Booking.PaymentStatus.PARTIAL
-        booking.save()
-        self.assertEqual(booking.payment_state, 'partial')
-
-    def test_payment_statuses_are_exactly_the_four_required(self):
-        self.assertEqual(
-            [label for _, label in Booking.PaymentStatus.choices],
-            ['Unpaid', 'Partially paid', 'Paid', 'Payment verified'])
-
-    def test_one_review_per_user_per_package(self):
-        Review.objects.create(package=self.package, user=self.user, rating=5, comment='Great')
+    def test_one_review_per_user_per_destination(self):
+        Review.objects.create(destination=self.destination, user=self.user, rating=5, comment='Great')
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Review.objects.create(package=self.package, user=self.user, rating=4, comment='Again')
-
-    def test_highlight_list_skips_blank_lines(self):
-        self.assertEqual(self.package.highlight_list, ['One', 'Two', 'Three'])
+            Review.objects.create(destination=self.destination, user=self.user, rating=4, comment='Again')
 
     def test_slugs_are_generated_and_unique(self):
-        clone = TourPackage.objects.create(title='Kigali Highlights', summary='s', description='d', price=1)
-        self.assertNotEqual(clone.slug, self.package.slug)
-        self.assertTrue(clone.slug.startswith('kigali-highlights'))
+        clone = Destination.objects.create(name='Kimironko Market', description='d')
+        self.assertNotEqual(clone.slug, self.destination.slug)
+        self.assertTrue(clone.slug.startswith('kimironko-market'))
 
 
 class AccountTests(DataMixin, TestCase):
@@ -209,16 +175,15 @@ class AccountTests(DataMixin, TestCase):
 
 class BookingTests(DataMixin, TestCase):
     def test_booking_without_a_date_opens_the_calendar(self):
-        url = reverse('book_package', args=[self.package.slug])
-        self.assertRedirects(self.client.get(url), reverse('tour_calendar', args=[self.package.slug]))
+        url = reverse('book_destination', args=[self.destination.slug])
+        self.assertRedirects(self.client.get(url), reverse('visit_calendar', args=[self.destination.slug]))
 
     def test_creating_booking_sends_confirmation_email(self):
         self.client.force_login(self.user)
-        response = self.client.post(reverse('book_package', args=[self.package.slug]),
+        response = self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                     self.booking_form_data(schedule=self.slot().pk))
         booking = Booking.objects.get()
         self.assertRedirects(response, booking.get_absolute_url())
-        self.assertEqual(booking.total_price, Decimal('70.00'))
         self.assertEqual(booking.status, Booking.Status.PENDING)
         customer_emails = [m for m in mail.outbox if 'amina@example.com' in m.to]
         self.assertEqual(len(customer_emails), 1)
@@ -226,17 +191,17 @@ class BookingTests(DataMixin, TestCase):
 
     def test_guest_limit_shows_error_and_creates_nothing(self):
         self.client.force_login(self.user)
-        response = self.client.post(reverse('book_package', args=[self.package.slug]),
+        response = self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                     self.booking_form_data(guests=9, schedule=self.slot().pk))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'at most 4 guests')
         self.assertFalse(Booking.objects.exists())
 
     def test_inactive_tour_cannot_be_booked(self):
-        self.package.is_active = False
-        self.package.save()
+        self.destination.is_active = False
+        self.destination.save()
         self.client.force_login(self.user)
-        self.assertEqual(self.client.get(reverse('book_package', args=[self.package.slug])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('book_destination', args=[self.destination.slug])).status_code, 404)
 
     def test_customer_cannot_view_someone_elses_booking(self):
         booking = self.make_booking(user=self.user)
@@ -270,58 +235,6 @@ class BookingTests(DataMixin, TestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, Booking.Status.PENDING)
 
-    def test_clients_have_no_online_payment_route(self):
-        from django.urls import NoReverseMatch
-        booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
-        with self.assertRaises(NoReverseMatch):
-            reverse('report_payment', args=[booking.reference])
-        with self.assertRaises(NoReverseMatch):
-            reverse('admin_payment_action', args=[1])
-
-    def test_staff_record_payment_and_set_status_and_client_sees_it(self):
-        booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED, guests=2)  # total 70
-        self.client.force_login(self.staff)
-        self.client.post(reverse('admin_record_payment', args=[booking.pk]),
-                         {'amount': '35', 'method': 'mobile_money', 'transaction_reference': 'MM-1', 'note': ''})
-        self.assertEqual(Payment.objects.get().booking, booking)
-        self.client.post(reverse('admin_booking_payment_status', args=[booking.pk]),
-                         {'payment_status': Booking.PaymentStatus.PARTIAL})
-        booking.refresh_from_db()
-        self.assertEqual(booking.payment_state, 'partial')
-        self.client.force_login(self.user)
-        page = self.client.get(booking.get_absolute_url())
-        self.assertContains(page, 'Partially paid')
-        self.assertNotContains(page, 'Balance due')  # amounts are agreed and shown only to the staff
-        self.assertContains(page, 'Payment status')
-        self.assertNotContains(page, 'Record a payment received')
-
-    def test_clients_cannot_change_payment_status(self):
-        booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
-        self.client.force_login(self.user)
-        response = self.client.post(reverse('admin_booking_payment_status', args=[booking.pk]),
-                                    {'payment_status': Booking.PaymentStatus.VERIFIED})
-        self.assertEqual(response.status_code, 403)
-        booking.refresh_from_db()
-        self.assertEqual(booking.payment_status, Booking.PaymentStatus.UNPAID)
-
-    def test_payment_status_change_notifies_the_client(self):
-        booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
-        self.client.force_login(self.staff)
-        self.client.post(reverse('admin_booking_payment_status', args=[booking.pk]),
-                         {'payment_status': Booking.PaymentStatus.VERIFIED})
-        self.assertTrue(Notification.objects.filter(recipient=self.user,
-                                                    title__icontains='Payment verified').exists())
-        self.assertTrue(any('amina@example.com' in m.to for m in mail.outbox))
-
-    def test_booking_needs_no_payment_to_submit(self):
-        self.client.force_login(self.user)
-        self.client.post(reverse('book_package', args=[self.package.slug]),
-                         self.booking_form_data(schedule=self.slot().pk))
-        booking = Booking.objects.get()
-        self.assertEqual(booking.status, Booking.Status.PENDING)
-        self.assertEqual(booking.payment_status, Booking.PaymentStatus.UNPAID)
-        self.assertFalse(Payment.objects.exists())
-
     def test_customer_dashboard_counts(self):
         self.make_booking(user=self.user, status=Booking.Status.CONFIRMED, guests=1)
         self.make_booking(user=self.user, status=Booking.Status.PENDING, guests=2)
@@ -333,7 +246,7 @@ class BookingTests(DataMixin, TestCase):
 
 class ReviewTests(DataMixin, TestCase):
     def post_review(self, rating=5, comment='Lovely day'):
-        return self.client.post(reverse('review_create', args=[self.package.slug]),
+        return self.client.post(reverse('review_create', args=[self.destination.slug]),
                                 {'rating': rating, 'comment': comment})
 
     def test_review_needs_a_confirmed_booking(self):
@@ -349,7 +262,7 @@ class ReviewTests(DataMixin, TestCase):
         self.post_review(rating=1)
         self.assertEqual(Review.objects.count(), 1)
         self.assertEqual(Review.objects.get().rating, 5)
-        self.assertEqual(self.package.average_rating, 5.0)
+        self.assertEqual(self.destination.average_rating, 5.0)
 
     def test_review_rating_must_be_valid(self):
         self.make_booking(user=self.user, status=Booking.Status.COMPLETED)
@@ -399,41 +312,34 @@ class StaffTests(DataMixin, TestCase):
 
 class PublicPageTests(DataMixin, TestCase):
     def test_public_pages_load(self):
-        for name in ['home', 'about', 'faq', 'contact', 'destinations', 'packages', 'login', 'register',
+        for name in ['home', 'about', 'faq', 'contact', 'destinations', 'login', 'register',
                      'password_reset']:
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
 
     def test_detail_pages_load(self):
-        self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 200)
         self.assertEqual(self.client.get(self.destination.get_absolute_url()).status_code, 200)
 
-    def test_package_search(self):
-        TourPackage.objects.create(title='Luxury Safari', summary='Expensive', description='d', price=Decimal('500'))
-        response = self.client.get(reverse('packages'), {'q': 'safari'})
-        self.assertEqual([p.title for p in response.context['page'].object_list], ['Luxury Safari'])
+    def test_destination_search(self):
+        Destination.objects.create(name='Luxury Safari', summary='Expensive', description='d')
+        response = self.client.get(reverse('destinations'), {'q': 'safari'})
+        self.assertEqual([p.name for p in response.context['page'].object_list], ['Luxury Safari'])
 
-    def test_price_filters_are_gone(self):
-        # Prices are agreed with the host, so the website no longer filters or sorts by price.
-        response = self.client.get(reverse('packages'), {'max_price': '100'})
-        self.assertNotContains(response, 'Max price')
-        self.assertEqual(response.status_code, 200)
-
-    def test_inactive_package_is_hidden(self):
-        self.package.is_active = False
-        self.package.save()
-        self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 404)
+    def test_inactive_destination_is_hidden(self):
+        self.destination.is_active = False
+        self.destination.save()
+        self.assertEqual(self.client.get(self.destination.get_absolute_url()).status_code, 404)
 
     def test_contact_form_saves_inquiry_and_notifies_staff(self):
         site = SiteSettings.load()
         site.staff_notification_email = 'staff@example.com'
         site.save()
         response = self.client.post(reverse('contact'), {
-            'name': 'Lee', 'email': 'lee@example.com', 'phone': '', 'package': self.package.pk,
+            'name': 'Lee', 'email': 'lee@example.com', 'phone': '', 'destination': self.destination.pk,
             'message': 'Do you run tours on Sundays?'})
         self.assertRedirects(response, reverse('contact'))
         inquiry = Inquiry.objects.get()
-        self.assertEqual(inquiry.package, self.package)
+        self.assertEqual(inquiry.destination, self.destination)
         self.assertTrue(any('staff@example.com' in m.to for m in mail.outbox))
 
     def test_contact_form_shows_errors(self):
@@ -448,9 +354,9 @@ class PublicPageTests(DataMixin, TestCase):
 
     def test_seed_command_is_idempotent(self):
         call_command('seed_demo', verbosity=0)
-        counts = (Destination.objects.count(), TourPackage.objects.count(), FAQ.objects.count())
+        counts = (Destination.objects.count(), Destination.objects.count(), FAQ.objects.count())
         call_command('seed_demo', verbosity=0)
-        self.assertEqual(counts, (Destination.objects.count(), TourPackage.objects.count(), FAQ.objects.count()))
+        self.assertEqual(counts, (Destination.objects.count(), Destination.objects.count(), FAQ.objects.count()))
         response = self.client.get(reverse('home'))
         self.assertContains(response, 'Kigali Genocide Memorial')
 
@@ -465,7 +371,7 @@ class ContentManagementTests(DataMixin, TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse('content_index')).status_code, 403)
         self.assertEqual(self.client.get(reverse('site_settings')).status_code, 403)
-        self.assertEqual(self.client.get(reverse('content_list', args=['tours'])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('content_list', args=['destinations'])).status_code, 403)
 
     def test_anonymous_visitors_are_sent_to_admin_sign_in(self):
         self.client.logout()
@@ -485,45 +391,26 @@ class ContentManagementTests(DataMixin, TestCase):
         self.assertTrue(destination.is_featured)
         self.assertEqual(destination.photo_url, 'https://example.com/kivu.jpg')
 
-    def test_staff_creates_tour_and_it_appears_publicly(self):
-        response = self.client.post(reverse('content_new', args=['tours']), {
-            'title': 'Lake Kivu Escape', 'slug': '', 'category': self.category.pk,
-            'destinations': [self.destination.pk], 'summary': 'Relax by the lake.', 'description': 'Full day.',
-            'highlights': 'Boat ride', 'price': '80.00', 'duration_days': 1, 'max_guests': 6,
-            'is_active': 'on',
-        })
-        self.assertEqual(response.status_code, 302)
-        self.assertContains(self.client.get(reverse('packages')), 'Lake Kivu Escape')
-
-    def test_unpublished_tour_is_hidden_from_customers(self):
-        self.client.post(reverse('content_edit', args=['tours', self.package.pk]), {
-            'title': self.package.title, 'slug': self.package.slug, 'category': self.category.pk,
-            'destinations': [self.destination.pk], 'summary': 'x', 'description': 'y', 'highlights': '',
-            'price': '35.00', 'duration_days': 1, 'max_guests': 4,
+    def test_unpublished_destination_is_hidden_from_customers(self):
+        self.client.post(reverse('content_edit', args=['destinations', self.destination.pk]), {
+            'name': self.destination.name, 'slug': self.destination.slug, 'location': 'Kimironko',
+            'description': 'y', 'map_link': '', 'image_url': '',
             # is_active not ticked
         })
-        self.package.refresh_from_db()
-        self.assertFalse(self.package.is_active)
+        self.destination.refresh_from_db()
+        self.assertFalse(self.destination.is_active)
         # The administrator sees a preview with a banner; customers and visitors get "not found".
-        self.assertContains(self.client.get(self.package.get_absolute_url()), 'Preview: this page is')
+        self.assertContains(self.client.get(self.destination.get_absolute_url()), 'Preview: this page is')
         self.client.logout()
-        self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 404)
+        self.assertEqual(self.client.get(self.destination.get_absolute_url()).status_code, 404)
         self.client.force_login(self.user)
-        self.assertEqual(self.client.get(self.package.get_absolute_url()).status_code, 404)
+        self.assertEqual(self.client.get(self.destination.get_absolute_url()).status_code, 404)
 
-    def test_invalid_tour_is_not_saved(self):
-        response = self.client.post(reverse('content_new', args=['tours']), {
-            'title': 'Broken', 'summary': 'x', 'description': 'y', 'price': '-5',
-            'duration_days': 1, 'max_guests': 2,
-        })
+    def test_invalid_destination_is_not_saved(self):
+        response = self.client.post(reverse('content_new', args=['destinations']), {
+            'name': '', 'description': 'y', 'max_guests': 0})
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(TourPackage.objects.filter(title='Broken').exists())
-
-    def test_tour_with_bookings_cannot_be_deleted(self):
-        self.make_booking(user=self.user)
-        response = self.client.post(reverse('content_delete', args=['tours', self.package.pk]), follow=True)
-        self.assertTrue(TourPackage.objects.filter(pk=self.package.pk).exists())
-        self.assertContains(response, 'cannot be deleted')
+        self.assertEqual(Destination.objects.count(), 2)
 
     def test_faq_create_edit_and_delete(self):
         self.client.post(reverse('content_new', args=['faqs']), {
@@ -550,13 +437,12 @@ class ContentManagementTests(DataMixin, TestCase):
             'culture_intro': 'Culture intro.', 'history_note': 'History note.',
             'booking_notice': 'Notice text.',
             'final_cta_title': 'Closing title', 'final_cta_text': 'Closing text.',
-            'payment_instructions': 'Bank: ABC 123', 'staff_notification_email': 'ops@example.com',
+            'staff_notification_email': 'ops@example.com',
         })
         self.client.post(reverse('about_manage'), {'about_title': 'About the team', 'about_text': 'Our story.'})
         self.client.post(reverse('contact_manage'), {
             'contact_intro': 'Contact intro text.', 'contact_email': 'hello@example.com',
-            'contact_phone': '+250 700 000 000', 'contact_address': '', 'whatsapp_number': '250700000000',
-            'payment_phone': ''})
+            'contact_phone': '+250 700 000 000', 'contact_address': '', 'whatsapp_number': '250700000000'})
         site.refresh_from_db()
         self.assertEqual(site.hero_title, 'Welcome to Kigali Guides')
         self.assertContains(self.client.get(reverse('home')), 'Welcome to Kigali Guides')
@@ -578,24 +464,24 @@ class ContentManagementTests(DataMixin, TestCase):
         site.save()
         self.client.logout()
         self.client.force_login(self.user)
-        self.client.post(reverse('book_package', args=[self.package.slug]),
+        self.client.post(reverse('book_destination', args=[self.destination.slug]),
                          self.booking_form_data(schedule=self.slot().pk))
         self.assertTrue(any('ops@example.com' in m.to for m in mail.outbox))
 
     def test_hiding_a_review_removes_it_from_the_tour_page(self):
-        review = Review.objects.create(package=self.package, user=self.other, rating=4, comment='Nice tour')
-        self.assertContains(self.client.get(self.package.get_absolute_url()), 'Nice tour')
+        review = Review.objects.create(destination=self.destination, user=self.other, rating=4, comment='Nice tour')
+        self.assertContains(self.client.get(self.destination.get_absolute_url()), 'Nice tour')
         self.client.post(reverse('content_edit', args=['reviews', review.pk]), {
             'rating': 4, 'comment': 'Nice tour'})  # is_published not ticked
-        self.assertNotContains(self.client.get(self.package.get_absolute_url()), 'Nice tour')
-        self.assertIsNone(self.package.average_rating)
+        self.assertNotContains(self.client.get(self.destination.get_absolute_url()), 'Nice tour')
+        self.assertIsNone(self.destination.average_rating)
 
     def test_staff_cannot_create_reviews_from_content_pages(self):
         response = self.client.get(reverse('content_new', args=['reviews']), follow=True)
         self.assertContains(response, 'created by customers')
 
     def test_every_content_list_loads(self):
-        for section in ['destinations', 'tours', 'categories', 'faqs', 'culture', 'reviews']:
+        for section in ['destinations', 'faqs', 'culture', 'reviews']:
             with self.subTest(section=section):
                 self.assertEqual(self.client.get(reverse('content_list', args=[section])).status_code, 200)
                 self.assertEqual(self.client.get(reverse('content_new', args=[section])).status_code,
@@ -605,7 +491,7 @@ class ContentManagementTests(DataMixin, TestCase):
 
 
 ADMIN_PAGE_NAMES = [
-    'admin_dashboard', 'admin_bookings', 'admin_payments', 'admin_customers', 'admin_create',
+    'admin_dashboard', 'admin_bookings', 'admin_customers', 'admin_create',
     'admin_inquiries', 'admin_activity', 'content_index', 'site_settings',
 ]
 
@@ -632,8 +518,8 @@ class RoleAuthenticationTests(DataMixin, TestCase):
         self.assertRedirects(response, reverse('dashboard'))
 
     def test_client_can_return_to_a_normal_page_after_login(self):
-        response = self.client.post(reverse('login') + '?next=/tours/', {'username': 'amina', 'password': PASSWORD})
-        self.assertRedirects(response, '/tours/')
+        response = self.client.post(reverse('login') + '?next=/destinations/', {'username': 'amina', 'password': PASSWORD})
+        self.assertRedirects(response, '/destinations/')
 
     def test_administrator_signs_in_at_admin_page_and_lands_on_admin_dashboard(self):
         response = self.client.post(reverse('login'), {'username': 'staffer', 'password': PASSWORD})
@@ -666,13 +552,11 @@ class RoleAuthenticationTests(DataMixin, TestCase):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
 
-    def test_client_cannot_change_booking_status_or_payments(self):
+    def test_client_cannot_change_booking_status(self):
         booking = self.make_booking(user=self.user)
         self.client.force_login(self.user)
         self.assertEqual(self.client.post(reverse('admin_booking_status', args=[booking.pk]),
                                           {'status': 'confirmed'}).status_code, 403)
-        self.assertEqual(self.client.post(reverse('admin_record_payment', args=[booking.pk]),
-                                          {'amount': '5', 'method': 'cash'}).status_code, 403)
         booking.refresh_from_db()
         self.assertEqual(booking.status, Booking.Status.PENDING)
 
@@ -789,7 +673,7 @@ class RoleAuthenticationTests(DataMixin, TestCase):
 
     def test_client_booking_creates_notifications_and_activity(self):
         self.client.force_login(self.user)
-        self.client.post(reverse('book_package', args=[self.package.slug]),
+        self.client.post(reverse('book_destination', args=[self.destination.slug]),
                          self.booking_form_data(schedule=self.slot().pk))
         booking = Booking.objects.get()
         self.assertTrue(Notification.objects.filter(recipient=self.user, title='Booking request received').exists())
@@ -817,10 +701,10 @@ class RoleAuthenticationTests(DataMixin, TestCase):
         self.assertTrue(Notification.objects.filter(recipient=self.user, title__icontains='confirmed').exists())
         self.assertTrue(ActivityLog.objects.filter(action='booking.status', actor=self.staff).exists())
 
-    def test_customer_payments_and_reviews_pages_load(self):
+    def test_customer_reviews_page_loads(self):
         booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(reverse('my_payments')), booking.reference)
+        self.assertContains(self.client.get(reverse('my_reviews')), booking.reference)
         self.assertContains(self.client.get(reverse('my_reviews')), 'Write a review')
 
     def test_customer_can_contact_administration(self):
@@ -835,17 +719,6 @@ class RoleAuthenticationTests(DataMixin, TestCase):
         self.assertTrue(Notification.objects.filter(recipient=self.user, title='Office closed').exists())
         self.assertTrue(Notification.objects.filter(recipient=self.other, title='Office closed').exists())
         self.assertFalse(Notification.objects.filter(recipient=self.staff, title='Office closed').exists())
-
-    def test_admin_records_a_payment_received_directly(self):
-        booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED, guests=2)
-        self.client.force_login(self.staff)
-        self.client.post(reverse('admin_record_payment', args=[booking.pk]),
-                         {'amount': '70', 'method': 'cash', 'transaction_reference': '', 'note': ''})
-        payment = Payment.objects.get()
-        self.assertEqual(payment.amount, Decimal('70'))
-        self.assertEqual(payment.recorded_by, self.staff)
-        self.assertEqual(booking.balance_due, Decimal('0'))
-        self.assertEqual(booking.payment_state, 'unpaid')  # status is still set by hand
 
     def test_admin_resets_a_customers_password_by_email(self):
         self.client.force_login(self.staff)
@@ -913,15 +786,15 @@ class BookingCalendarTests(DataMixin, TestCase):
                               phone='+250700000001', country='Rwanda')
 
     def status_on(self, schedule):
-        data = availability_payload(schedule.date.year, schedule.date.month, self.package)
+        data = availability_payload(schedule.date.year, schedule.date.month, self.destination)
         return data['days'][schedule.date.isoformat()]['status']
 
     def book_url(self, schedule, guests=None):
-        url = f"{reverse('book_package', args=[self.package.slug])}?schedule={schedule.pk}"
+        url = f"{reverse('book_destination', args=[self.destination.slug])}?schedule={schedule.pk}"
         return url + (f'&guests={guests}' if guests else '')
 
     def post_booking(self, schedule, guests=2):  # every tour takes at least 2 guests
-        return self.client.post(reverse('book_package', args=[self.package.slug]),
+        return self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                 self.booking_form_data(schedule=schedule.pk, guests=guests))
 
     # --- colours and live availability ---
@@ -942,27 +815,27 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.hold(self.other, full_day, guests=2, status=Booking.Status.CONFIRMED)
         self.assertEqual(self.status_on(full_day), 'full')                 # red
 
-        past_day = TourSchedule.objects.create(package=self.package, date=timezone.localdate() - timedelta(days=1),
+        past_day = TourSchedule.objects.create(destination=self.destination, date=timezone.localdate() - timedelta(days=1),
                                                start_time=clock(9, 0), capacity=5)
         self.assertEqual(self.status_on(past_day), 'past')                 # grey
 
     def test_calendar_page_and_live_feed_show_status(self):
         schedule = self.slot(capacity=1)
-        self.client.get(reverse('tour_calendar', args=[self.package.slug]))  # warm-up, no assertion
-        response = self.client.get(reverse('tour_calendar', args=[self.package.slug]),
+        self.client.get(reverse('visit_calendar', args=[self.destination.slug]))  # warm-up, no assertion
+        response = self.client.get(reverse('visit_calendar', args=[self.destination.slug]),
                                    {'date': schedule.date.isoformat()})
         self.assertContains(response, 'day-limited')
         self.hold(self.other, schedule, guests=1, status=Booking.Status.CONFIRMED)
-        response = self.client.get(reverse('tour_calendar', args=[self.package.slug]),
+        response = self.client.get(reverse('visit_calendar', args=[self.destination.slug]),
                                    {'date': schedule.date.isoformat()})
         self.assertContains(response, 'day-full')
-        feed = self.client.get(reverse('tour_availability', args=[self.package.slug]),
+        feed = self.client.get(reverse('visit_availability', args=[self.destination.slug]),
                                {'month': schedule.date.strftime('%Y-%m')}).json()
         self.assertEqual(feed['days'][schedule.date.isoformat()]['status'], 'full')
         self.assertFalse(feed['slots'][str(schedule.pk)]['bookable'])
 
     def test_calendar_cannot_show_months_before_this_one(self):
-        response = self.client.get(reverse('tour_calendar', args=[self.package.slug]), {'month': '2000-01'})
+        response = self.client.get(reverse('visit_calendar', args=[self.destination.slug]), {'month': '2000-01'})
         self.assertEqual(response.context['cal']['month_label'], timezone.localdate().strftime('%B %Y'))
 
     # --- capacity and overbooking ---
@@ -1024,7 +897,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertContains(response, 'no longer open for booking')
 
     def test_started_slot_is_grey_and_not_bookable(self):
-        started = TourSchedule.objects.create(package=self.package, date=timezone.localdate(),
+        started = TourSchedule.objects.create(destination=self.destination, date=timezone.localdate(),
                                               start_time=clock(0, 0), capacity=5)
         self.assertEqual(self.status_on(started), 'none')
 
@@ -1036,7 +909,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertEqual(response.url, reverse('booking_start'))        # nothing booked yet
         page = self.client.get(reverse('booking_start'))
         self.assertContains(page, 'create my account')
-        self.assertContains(page, schedule.package.title)
+        self.assertContains(page, schedule.destination.name)
 
         response = self.client.post(reverse('register') + f"?next={reverse('booking_resume')}", {
             'full_name': 'New Bie', 'email': 'newbie@example.com',
@@ -1053,7 +926,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertContains(form_page, 'Complete your booking')
         self.assertContains(form_page, f'value="{schedule.pk}"')
 
-        response = self.client.post(reverse('book_package', args=[self.package.slug]),
+        response = self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                     self.booking_form_data(schedule=schedule.pk, guests=2))
         booking = Booking.objects.get(user__email='newbie@example.com')
         self.assertRedirects(response, booking.get_absolute_url())
@@ -1086,7 +959,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         session['booking_intent']['saved_at'] -= 3 * 60 * 60
         session.save()
         self.client.force_login(self.user)
-        self.assertRedirects(self.client.get(reverse('booking_resume')), reverse('packages'))
+        self.assertRedirects(self.client.get(reverse('booking_resume')), reverse('destinations'))
 
     # --- pending reservations and expiry ---
 
@@ -1159,12 +1032,12 @@ class BookingCalendarTests(DataMixin, TestCase):
     def test_admin_adds_a_date_and_capacity_cannot_drop_below_bookings(self):
         self.client.force_login(self.staff)
         self.client.post(reverse('admin_schedule_new'), {
-            'package': self.package.pk, 'date': (timezone.localdate() + timedelta(days=12)).isoformat(),
+            'destination': self.destination.pk, 'date': (timezone.localdate() + timedelta(days=12)).isoformat(),
             'start_time': '10:30', 'capacity': 5, 'is_open': 'on', 'notes': ''})
         schedule = TourSchedule.objects.get(start_time=clock(10, 30))
         self.hold(self.other, schedule, guests=3)
         self.client.post(reverse('admin_schedule_edit', args=[schedule.pk]), {
-            'package': self.package.pk, 'date': schedule.date.isoformat(), 'start_time': '10:30',
+            'destination': self.destination.pk, 'date': schedule.date.isoformat(), 'start_time': '10:30',
             'capacity': 2, 'is_open': 'on', 'notes': ''})
         schedule.refresh_from_db()
         self.assertEqual(schedule.capacity, 5)
@@ -1173,10 +1046,10 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.client.force_login(self.staff)
         start = timezone.localdate() + timedelta(days=1)
         self.client.post(reverse('admin_schedule_bulk'), {
-            'package': self.package.pk, 'start_date': start.isoformat(),
+            'destination': self.destination.pk, 'start_date': start.isoformat(),
             'end_date': (start + timedelta(days=13)).isoformat(), 'weekdays': ['5'],
             'start_times': ['09:00'], 'capacity': 8, 'is_open': 'on'})
-        self.assertEqual(TourSchedule.objects.filter(package=self.package, start_time=clock(9, 0),
+        self.assertEqual(TourSchedule.objects.filter(destination=self.destination, start_time=clock(9, 0),
                                                      capacity=8).count(), 2)
 
     def test_deleting_a_date_with_bookings_is_refused(self):
@@ -1193,7 +1066,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         new_day = timezone.localdate() + timedelta(days=20)
         self.client.force_login(self.staff)
         self.client.post(reverse('admin_schedule_edit', args=[schedule.pk]), {
-            'package': self.package.pk, 'date': new_day.isoformat(), 'start_time': '09:00',
+            'destination': self.destination.pk, 'date': new_day.isoformat(), 'start_time': '09:00',
             'capacity': 5, 'is_open': 'on', 'notes': ''})
         booking.refresh_from_db()
         self.assertEqual(booking.travel_date, new_day)
@@ -1210,7 +1083,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.assertRedirects(self.client.get(reverse('admin_schedule_bulk')), reverse('admin_calendar'),
                              fetch_redirect_response=False)
         response = self.client.get(reverse('admin_calendar'), {
-            'tour': self.package.pk, 'month': schedule.date.strftime('%Y-%m'),
+            'tour': self.destination.pk, 'month': schedule.date.strftime('%Y-%m'),
             'date': schedule.date.isoformat()})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '1 booking')   # the day shows its bookings
@@ -1222,7 +1095,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         booking = self.hold(self.user, schedule, guests=1)
         self.client.force_login(self.user)
         response = self.client.get(booking.get_absolute_url())
-        self.assertContains(response, 'Seats held until')
+        self.assertContains(response, 'Held until')
         self.assertContains(response, 'Cancel this booking')
 
 
@@ -1308,12 +1181,12 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
         self.client.post(reverse('contact_manage'), {
             'contact_intro': 'Write to us any time.', 'contact_email': 'hello@example.com',
             'contact_phone': '+250 788 000 000', 'contact_address': 'KG 1 Ave, Kigali',
-            'whatsapp_number': '+250 788 000 000', 'payment_phone': '+250 788 111 222'})
+            'whatsapp_number': '+250 788 000 000'})
         self.client.post(reverse('site_settings'), {
             'site_name': 'Explore Rwanda', 'footer_tagline': 'Tagline', 'hero_eyebrow': 'h', 'hero_title': 't',
             'hero_text': 'x', 'intro_kicker': 'k', 'intro_title': 'i', 'intro_text': 'x', 'culture_intro': 'c',
             'history_note': 'h', 'booking_notice': 'n', 'final_cta_title': 'f', 'final_cta_text': 'f',
-            'payment_instructions': 'Pay by phone.', 'staff_notification_email': '',
+            'staff_notification_email': '',
             'hosted_by_name': 'Kigali Web Studio', 'hosted_by_url': ''})
         self.client.post(reverse('content_new', args=['social']),
                          {'platform': 'facebook', 'label': '', 'url': 'facebook.com/x', 'order': 0, 'is_active': 'on'})
@@ -1391,25 +1264,13 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
             with self.subTest(page=url):
                 self.assertContains(self.client.get(url), '+250 700 999 888')
 
-    def test_payment_phone_appears_for_clients(self):
-        site = self.site()
-        site.payment_phone = '+250 700 555 444'
-        site.save()
-        booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
-        self.client.force_login(self.user)
-        self.assertContains(self.client.get(booking.get_absolute_url()), '+250 700 555 444')
-        self.assertContains(self.client.get(reverse('my_payments')), '+250 700 555 444')
-
     def test_admin_changes_reach_the_public_site(self):
         self.client.force_login(self.staff)
-        self.client.post(reverse('content_edit', args=['tours', self.package.pk]), {
-            'title': 'Kigali Highlights Deluxe', 'slug': self.package.slug, 'category': self.category.pk,
-            'destinations': [self.destination.pk], 'summary': 'New summary', 'description': 'Desc',
-            'highlights': '', 'price': '40.00', 'duration_days': 1, 'max_guests': 4, 'is_active': 'on'})
-        self.assertContains(self.client.get(reverse('packages')), 'Kigali Highlights Deluxe')
-        page = self.client.get(self.package.get_absolute_url())
-        self.assertNotContains(page, 'USD 40.00')  # prices are not shown to visitors
-        self.assertNotContains(page, 'Price on request')
+        self.client.post(reverse('content_edit', args=['destinations', self.destination.pk]), {
+            'name': 'Kimironko Market Deluxe', 'slug': self.destination.slug, 'location': 'Kimironko',
+            'description': 'Desc', 'map_link': '', 'image_url': '', 'is_active': 'on'})
+        self.assertContains(self.client.get(reverse('destinations')), 'Kimironko Market Deluxe')
+        self.assertContains(self.client.get(self.destination.get_absolute_url()), 'Kimironko Market Deluxe')
 
     def test_booking_shows_on_client_and_admin_dashboards(self):
         booking = self.make_booking(user=self.user, status=Booking.Status.PENDING)
@@ -1439,10 +1300,10 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
         return broken, seen
 
     def test_every_internal_link_works_for_visitors(self):
-        starts = [reverse(name) for name in ['home', 'about', 'faq', 'contact', 'destinations', 'packages',
+        starts = [reverse(name) for name in ['home', 'about', 'faq', 'contact', 'destinations',
                                              'login', 'register', 'password_reset']]
-        starts.append(self.package.get_absolute_url())
-        starts.append(reverse('tour_calendar', args=[self.package.slug]))
+        starts.append(self.destination.get_absolute_url())
+        starts.append(reverse('visit_calendar', args=[self.destination.slug]))
         broken, seen = self.crawl(self.client, starts)
         self.assertEqual(broken, [])
         self.assertGreater(len(seen), 10)
@@ -1450,7 +1311,7 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
     def test_every_internal_link_works_for_clients(self):
         self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
         self.client.force_login(self.user)
-        starts = [reverse(name) for name in ['dashboard', 'booking_history', 'my_payments', 'my_reviews',
+        starts = [reverse(name) for name in ['dashboard', 'booking_history', 'my_reviews',
                                              'notifications', 'profile', 'password_change', 'contact']]
         broken, _ = self.crawl(self.client, starts)
         self.assertEqual(broken, [])
@@ -1459,11 +1320,11 @@ class FooterAndIntegrationTests(DataMixin, TestCase):
         booking = self.make_booking(user=self.user, status=Booking.Status.CONFIRMED)
         self.client.force_login(self.staff)
         starts = [reverse(name) for name in [
-            'admin_dashboard', 'admin_bookings', 'admin_payments', 'admin_customers', 'admin_create',
+            'admin_dashboard', 'admin_bookings', 'admin_customers', 'admin_create',
             'admin_inquiries', 'admin_activity', 'admin_schedules', 'admin_calendar', 'admin_schedule_bulk',
             'content_index', 'site_settings', 'notifications', 'profile']]
         starts += [reverse('content_list', args=[s]) for s in
-                   ['destinations', 'tours', 'categories', 'reviews', 'faqs', 'culture', 'cohosts']]
+                   ['destinations', 'reviews', 'faqs', 'culture', 'cohosts']]
         starts += [reverse('booking_detail', args=[booking.reference]),
                    reverse('admin_customer_detail', args=[self.user.pk])]
         broken, _ = self.crawl(self.client, starts)

@@ -34,7 +34,6 @@ TEMPLATES = {
     'booking_updated': 'emails/booking_updated.html',
     'booking_reminder': 'emails/booking_reminder.html',
     'schedule_changed': 'emails/schedule_changed.html',
-    'payment_status': 'emails/payment_status.html',
     'staff_alert': 'emails/staff_alert.html',
     'test': 'emails/test.html',
 }

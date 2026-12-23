@@ -1,5 +1,5 @@
 {% extends layout %}
-{% block title %}Review your booking · {{ package.title }}{% endblock %}
+{% block title %}Review your booking · {{ destination.name }}{% endblock %}
 
 {% block dash %}
 <div class="summary-card">
@@ -9,11 +9,11 @@
 
   <table class="summary-table" aria-label="Booking summary">
     <tbody>
-      <tr><th scope="row">Tour</th><td>{{ package.title }}</td></tr>
+      <tr><th scope="row">Destination</th><td>{{ destination.name }}</td></tr>
       <tr><th scope="row">Date</th><td>{{ schedule.date|date:"l j F Y" }}</td></tr>
       <tr><th scope="row">Starting time</th><td>{{ schedule.start_time|time:"H:i" }}</td></tr>
-      <tr><th scope="row">Duration</th><td>{{ data.duration_hours }} hour{{ data.duration_hours|pluralize }}</td></tr>
-      <tr><th scope="row">Destination</th><td>{{ data.destination|default:"Not chosen" }}</td></tr>
+      <tr><th scope="row">Visit length</th><td>{{ data.duration_hours }} hour{{ data.duration_hours|pluralize }}</td></tr>
+      {% if data.extra_places %}<tr><th scope="row">Also visiting</th><td>{% for place in data.extra_places %}{{ place.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
       <tr><th scope="row">Guests</th><td>{{ data.guests }}</td></tr>
       <tr><th scope="row">Name</th><td>{{ data.full_name }}</td></tr>
       <tr><th scope="row">Email</th><td>{{ data.email }}</td></tr>
@@ -23,17 +23,17 @@
     </tbody>
   </table>
 
-  <p class="notice">No payment is needed to submit this request. Payment is arranged directly with the tour operator{% if site.payment_phone %} on <strong>{{ site.payment_phone }}</strong>{% endif %}.</p>
+  <p class="notice">The visit is free: there is nothing to pay. If you enjoy it, you can tip your guide at the end. The amount is up to you.</p>
 
   <div class="summary-actions">
-    <form method="post" action="{% url 'book_package' package.slug %}" style="margin:0">
+    <form method="post" action="{% url 'book_destination' destination.slug %}" style="margin:0">
       {% csrf_token %}
       {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
       <input type="hidden" name="confirm" value="1">
       <button class="btn btn-dark" type="submit">Confirm booking request</button>
     </form>
-    <a class="btn btn-light" href="{% url 'book_package' package.slug %}?schedule={{ schedule.pk }}&amp;guests={{ data.guests }}">← Change details</a>
-    <a class="btn btn-light" href="{% url 'tour_calendar' package.slug %}?date={{ schedule.date|date:'Y-m-d' }}">Choose another time</a>
+    <a class="btn btn-light" href="{% url 'book_destination' destination.slug %}?{{ change_query }}">← Change details</a>
+    <a class="btn btn-light" href="{% url 'visit_calendar' destination.slug %}?date={{ schedule.date|date:'Y-m-d' }}">Choose another time</a>
   </div>
 </div>
 {% endblock %}

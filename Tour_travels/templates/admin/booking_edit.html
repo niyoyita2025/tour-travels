@@ -6,7 +6,7 @@
   <div>
     <span class="kicker"><a href="{% url 'admin_bookings' %}">← Reservations</a></span>
     <h1>Change booking {{ booking.reference }}</h1>
-    <p class="adm-lead">{{ booking.package.title }} · <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
+    <p class="adm-lead">{{ booking.destination.name }} · <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
       · The new day and hour are checked before saving, and the client gets an email about the change.</p>
   </div>
   <a class="btn btn-light" href="{% url 'booking_detail' booking.reference %}">View booking</a>

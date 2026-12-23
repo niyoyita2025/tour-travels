@@ -14,12 +14,12 @@ from PIL import Image
 
 from .calendar_service import effective_remaining, schedules_in_range
 from .models import (
-    FAQ, Booking, Category, CultureItem, Destination, Inquiry, Payment, Review, SiteSettings,
-    ScheduleRule, TourPackage, TourSchedule, UserProfile, CoHost,
+    FAQ, Booking, CultureItem, Destination, Inquiry, Review, SiteSettings, ScheduleRule, TourSchedule,
+    UserProfile, CoHost,
     AboutSection, BackgroundImage, ContactDetail, DetailBook, DetailLink, DetailPhoto, DetailSection,
-    DetailsPage, SocialLink, DestinationPhoto, TourPhoto, Testimonial,
+    DetailsPage, SocialLink, DestinationPhoto, Testimonial,
 )
-from .models import BIO_MAX_LENGTH, MAX_BOOKING_HOURS
+from .models import BIO_MAX_LENGTH, MAX_BOOKING_HOURS, MAX_EXTRA_PLACES, VISIT_HOURS
 from .models import MAX_IMAGE_BYTES as MAX_LOGO_BYTES
 
 User = get_user_model()
@@ -37,6 +37,14 @@ class StyledFormMixin:
                 field.widget.attrs.setdefault('rows', 4)
             css = field.widget.attrs.get('class', '')
             field.widget.attrs['class'] = f'{css} input'.strip()
+
+
+class PlacePickerMixin:
+    """Gives the template each place it can offer as an extra stop, and whether it is ticked."""
+
+    def place_choices(self):
+        chosen = {str(getattr(value, 'pk', value)) for value in (self['extra_places'].value() or [])}
+        return [{'place': place, 'checked': str(place.pk) in chosen} for place in self.fields['extra_places'].queryset]
 
 
 class LoginForm(StyledFormMixin, AuthenticationForm):
@@ -214,19 +222,20 @@ class ProfileForm(StyledFormMixin, forms.ModelForm):
         fields = ('phone', 'country')
 
 
-class BookingForm(StyledFormMixin, forms.ModelForm):
+class BookingForm(PlacePickerMixin, StyledFormMixin, forms.ModelForm):
     """
-    Booking details for one chosen tour slot. The date and start time come from the slot;
-    the client chooses how many hours they want to spend.
+    Booking details for one chosen start time. The place, date and hour come from the slot. The guest can
+    add other places to see during the same visit. Nothing is paid here: the visit is free, with a tip at the end.
     """
 
     duration_hours = forms.TypedChoiceField(
         choices=[(h, f"{h} hour{'s' if h != 1 else ''}") for h in range(1, MAX_BOOKING_HOURS + 1)],
-        coerce=int, initial=2, label='How many hours do you want to spend?')
-    destination = forms.ModelChoiceField(
-        queryset=Destination.objects.none(), required=False, label='Destination you want to visit')
+        coerce=int, initial=VISIT_HOURS, label='Visit length')
+    extra_places = forms.ModelMultipleChoiceField(
+        queryset=Destination.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
+        label='Other places to see on the same visit')
 
-    field_order = ['destination', 'guests', 'duration_hours']
+    field_order = ['guests', 'duration_hours']
 
     class Meta:
         model = Booking
@@ -236,34 +245,40 @@ class BookingForm(StyledFormMixin, forms.ModelForm):
     def __init__(self, *args, schedule=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.schedule = schedule
-        # The client picks one of the places this tour visits. A tour with no places lists all active places.
-        package = self.instance.package if self.instance.package_id else (schedule.package if schedule else None)
-        places = package.destinations.filter(is_active=True).order_by('name') if package else None
-        if places is not None and places.exists():
-            self.fields['destination'].queryset = places
-            self.fields['destination'].required = True
-            self.fields['destination'].empty_label = 'Choose the place you will visit'
-            self.fields['destination'].help_text = 'One of the places this tour visits.'
-        else:
-            self.fields['destination'].queryset = Destination.objects.filter(is_active=True).order_by('name')
-            self.fields['destination'].empty_label = 'Not sure yet'
-        self.package = package
-        self.rule = ScheduleRule.objects.filter(package=package).first() if package else None
-        self.fields['guests'].widget.attrs['min'] = package.min_guests if package else 1
+        destination = schedule.destination if schedule else (
+            self.instance.destination if self.instance.destination_id else None)
+        self.destination = destination
+        places = Destination.objects.filter(is_active=True).order_by('name')
+        if self.instance.pk:  # places already on the booking stay selectable, even if unpublished since
+            places = Destination.objects.filter(
+                Q(is_active=True) | Q(extra_bookings=self.instance)).distinct().order_by('name')
+        if destination:
+            places = places.exclude(pk=destination.pk)
+        self.fields['extra_places'].queryset = places
+        self.fields['extra_places'].help_text = (
+            f'Optional. Choose up to {MAX_EXTRA_PLACES}. You see them together with your guide in the same visit.')
+        self.rule = ScheduleRule.objects.filter(destination=destination).first() if destination else None
+        self.fields['guests'].widget.attrs['min'] = destination.min_guests if destination else 1
         if self.rule is not None:
-            # A tour with a timetable runs for its set length, so the client does not choose it.
+            # A place with a timetable has a set visit length, so the client does not choose it.
             self.initial['duration_hours'] = self.rule.tour_hours
             self.fields['duration_hours'].disabled = True
-            self.fields['duration_hours'].label = 'Tour length'
-            self.fields['duration_hours'].help_text = 'Every group is on tour for this many hours.'
+            self.fields['duration_hours'].help_text = 'Need more or less time? Tell us below and we agree it with you.'
         if schedule is not None:
             self.fields['guests'].widget.attrs['max'] = max(min(schedule.seats_remaining,
-                                                                 schedule.package.max_guests), 1)
+                                                                 schedule.destination.max_guests), 1)
+
+    def clean_extra_places(self):
+        places = self.cleaned_data['extra_places']
+        if len(places) > MAX_EXTRA_PLACES:
+            raise forms.ValidationError(
+                f'Choose up to {MAX_EXTRA_PLACES} other places, so you have enough time at each one.')
+        return places
 
     def _seats_now(self):
         """Guests this start time can still take, including what its date has left under the daily capacity."""
         schedule = self.schedule
-        for slot in schedules_in_range(schedule.date, schedule.date, schedule.package):
+        for slot in schedules_in_range(schedule.date, schedule.date, schedule.destination):
             if slot.pk == schedule.pk:
                 return effective_remaining(slot)
         return schedule.seats_remaining
@@ -272,8 +287,8 @@ class BookingForm(StyledFormMixin, forms.ModelForm):
         guests = self.cleaned_data['guests']
         if self.schedule is None:
             return guests
-        if guests < self.schedule.package.min_guests:
-            raise forms.ValidationError(f'This tour needs at least {self.schedule.package.min_guests} guests.')
+        if guests < self.schedule.destination.min_guests:
+            raise forms.ValidationError(f'Bookings here need at least {self.schedule.destination.min_guests} guests.')
         seats = self._seats_now()
         if guests > seats:
             if seats == 0 and self.schedule.group_only:
@@ -283,28 +298,6 @@ class BookingForm(StyledFormMixin, forms.ModelForm):
                 raise forms.ValidationError('This date is now fully booked. Please choose another date or time.')
             raise forms.ValidationError(f'Only {seats} seat(s) are left on this date and time.')
         return guests
-
-
-class PaymentForm(StyledFormMixin, forms.ModelForm):
-    """Staff record an amount received for a booking. Clients do not pay through the website."""
-
-    class Meta:
-        model = Payment
-        fields = ('amount', 'method', 'transaction_reference', 'note')
-        widgets = {'note': forms.TextInput(attrs={'placeholder': 'Optional message for the team'})}
-
-    def __init__(self, *args, booking=None, **kwargs):
-        self.booking = booking
-        super().__init__(*args, **kwargs)
-        self.fields['transaction_reference'].label = 'Transaction / receipt reference'
-        self.fields['transaction_reference'].required = False
-
-    def clean_amount(self):
-        amount = self.cleaned_data['amount']
-        if self.booking and amount > self.booking.balance_due:
-            raise forms.ValidationError(
-                f'The amount cannot be more than the balance due ({self.booking.balance_due}).')
-        return amount
 
 
 class ReviewForm(StyledFormMixin, forms.ModelForm):
@@ -320,28 +313,14 @@ class ReviewForm(StyledFormMixin, forms.ModelForm):
 
 
 class InquiryForm(StyledFormMixin, forms.ModelForm):
-    package = forms.ModelChoiceField(
-        queryset=TourPackage.objects.filter(is_active=True), required=False, empty_label='Not sure yet',
-        label='Tour you are interested in')
+    destination = forms.ModelChoiceField(
+        queryset=Destination.objects.filter(is_active=True), required=False, empty_label='Not sure yet',
+        label='Place you would like to visit')
 
     class Meta:
         model = Inquiry
-        fields = ('name', 'email', 'phone', 'package', 'message')
+        fields = ('name', 'email', 'phone', 'destination', 'message')
         widgets = {'message': forms.Textarea(attrs={'rows': 5})}
-
-
-class TourSearchForm(StyledFormMixin, forms.Form):
-    # Prices are not shown or filtered on the website: clients agree the price with the host.
-    SORT_CHOICES = [
-        ('-created_at', 'Newest'),
-        ('duration_days', 'Shortest duration'),
-        ('title', 'Name A–Z'),
-    ]
-
-    q = forms.CharField(required=False, label='Search', max_length=100,
-                        widget=forms.TextInput(attrs={'placeholder': 'Search tours or places'}))
-    category = forms.ModelChoiceField(queryset=Category.objects.all(), required=False, empty_label='All categories')
-    sort = forms.ChoiceField(choices=SORT_CHOICES, required=False, initial='title')
 
 
 class BookingStatusForm(StyledFormMixin, forms.ModelForm):
@@ -356,14 +335,32 @@ class DestinationForm(StyledFormMixin, forms.ModelForm):
     country = forms.CharField(max_length=80, required=False, initial='Rwanda',
                               help_text='Leave blank for Rwanda.')
 
+    min_guests = forms.IntegerField(min_value=1, max_value=50, required=False, label='Smallest group (guests)',
+                                    help_text='Bookings for fewer guests are refused. Leave blank to keep it as it is.')
+    max_guests = forms.IntegerField(min_value=1, max_value=50, required=False, label='Largest group (guests)',
+                                    help_text='Leave blank to keep it as it is.')
+
     def clean_country(self):
         return (self.cleaned_data.get('country') or '').strip() or 'Rwanda'
+
+    def clean_min_guests(self):
+        return self.cleaned_data.get('min_guests') or self.instance.min_guests
+
+    def clean_max_guests(self):
+        return self.cleaned_data.get('max_guests') or self.instance.max_guests
+
+    def clean(self):
+        cleaned = super().clean()
+        low, high = cleaned.get('min_guests'), cleaned.get('max_guests')
+        if low and high and low > high:
+            self.add_error('min_guests', 'The smallest group cannot be larger than the largest group.')
+        return cleaned
 
     class Meta:
         model = Destination
         fields = ['name', 'slug', 'location', 'country', 'summary', 'description', 'attractions', 'activities',
                   'best_time', 'recommended_duration', 'opening_hours', 'travel_info', 'accommodation_info',
-                  'visitor_info', 'website', 'phone', 'email',
+                  'visitor_info', 'meeting_point', 'min_guests', 'max_guests', 'website', 'phone', 'email',
                   'map_link', 'image', 'image_url', 'is_featured', 'is_active']
         labels = {'is_active': 'Published (shown on the website)'}
         widgets = {name: forms.Textarea(attrs={'rows': 4}) for name in
@@ -375,12 +372,6 @@ class DestinationPhotoForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = DestinationPhoto
         fields = ['destination', 'image', 'caption', 'order', 'is_active']
-
-
-class TourPhotoForm(StyledFormMixin, forms.ModelForm):
-    class Meta:
-        model = TourPhoto
-        fields = ['package', 'image', 'caption', 'order', 'is_active']
 
 
 class TestimonialForm(StyledFormMixin, forms.ModelForm):
@@ -414,38 +405,6 @@ class NotificationSettingsForm(StyledFormMixin, forms.ModelForm):
                   'reminder_hours_before', 'send_review_requests']
 
 
-class TourPackageForm(StyledFormMixin, forms.ModelForm):
-    # Optional on the form: a blank value keeps the default of one guest, so existing tours are unaffected.
-    min_guests = forms.IntegerField(min_value=1, required=False, initial=1, label='Smallest group (guests)',
-                                    help_text='Clients must book at least this many guests.')
-
-    class Meta:
-        model = TourPackage
-        fields = ['title', 'slug', 'category', 'destinations', 'summary', 'description', 'highlights',
-                  'itinerary', 'start_location', 'end_location', 'included', 'excluded',
-                  'price', 'duration_days', 'min_guests', 'max_guests', 'cancellation_policy',
-                  'travel_instructions', 'image', 'image_url', 'is_featured', 'is_active']
-        labels = {'is_active': 'Published (shown on the website)'}
-        widgets = {name: forms.Textarea(attrs={'rows': 5}) for name in
-                   ('highlights', 'itinerary', 'included', 'excluded', 'cancellation_policy', 'travel_instructions')}
-
-    def clean_min_guests(self):
-        return self.cleaned_data.get('min_guests') or 1
-
-    def clean(self):
-        cleaned = super().clean()
-        low, high = cleaned.get('min_guests'), cleaned.get('max_guests')
-        if low and high and low > high:
-            self.add_error('min_guests', 'The smallest group cannot be larger than the largest group.')
-        return cleaned
-
-
-class CategoryForm(StyledFormMixin, forms.ModelForm):
-    class Meta:
-        model = Category
-        fields = ['name', 'slug', 'description']
-
-
 class FAQForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = FAQ
@@ -475,7 +434,6 @@ class SiteSettingsForm(StyledFormMixin, forms.ModelForm):
             'intro_kicker', 'intro_title', 'intro_text',
             'culture_intro', 'history_note',
             'booking_notice', 'final_cta_title', 'final_cta_text',
-            'payment_instructions',
             'hosted_by_name', 'hosted_by_logo', 'hosted_by_url',
         ]
 
@@ -515,11 +473,11 @@ class AdminCustomerForm(StyledFormMixin, forms.ModelForm):
 
 
 class TourScheduleForm(StyledFormMixin, forms.ModelForm):
-    """One bookable date and time for a tour. Administrators set capacity and open/closed status."""
+    """One bookable date and time for a place. Administrators set capacity and open/closed status."""
 
     class Meta:
         model = TourSchedule
-        fields = ['package', 'date', 'start_time', 'capacity', 'is_open', 'notes']
+        fields = ['destination', 'date', 'start_time', 'capacity', 'is_open', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date'}),
             'start_time': forms.TimeInput(attrs={'type': 'time'}),
@@ -537,7 +495,7 @@ class TourScheduleForm(StyledFormMixin, forms.ModelForm):
     def clean_date(self):
         day = self.cleaned_data['date']
         if not self.instance.pk and day < timezone.localdate():
-            raise forms.ValidationError('New tour dates must be today or later.')
+            raise forms.ValidationError('New dates must be today or later.')
         return day
 
 
@@ -563,7 +521,7 @@ class TourScheduleBulkForm(StyledFormMixin, forms.Form):
 
     MAX_DAYS = 366
 
-    package = forms.ModelChoiceField(queryset=TourPackage.objects.all(), label='Tour')
+    destination = forms.ModelChoiceField(queryset=Destination.objects.all(), label='Place')
     start_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}), label='From')
     end_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}), label='To')
     weekdays = forms.MultipleChoiceField(choices=WEEKDAY_CHOICES, widget=forms.CheckboxSelectMultiple,
@@ -600,8 +558,8 @@ class TourScheduleBulkForm(StyledFormMixin, forms.Form):
 
 class ScheduleRuleForm(StyledFormMixin, forms.ModelForm):
     """
-    The automatic timetable for one tour: start times, how long each group is on tour, the operating
-    days, the daily capacity and the group sizes. Group sizes are saved on the tour itself.
+    The automatic timetable for one place: start times, how long a visit lasts, the operating
+    days, the daily capacity and the group sizes. Group sizes are saved on the place itself.
     """
 
     min_guests = forms.IntegerField(min_value=1, max_value=50, label='Smallest group (guests)')
@@ -620,21 +578,21 @@ class ScheduleRuleForm(StyledFormMixin, forms.ModelForm):
             'default_start': 'First start time',
             'last_start': 'Last start time',
             'interval_hours': 'Hours between start times',
-            'tour_hours': 'Tour length (hours)',
+            'tour_hours': 'Visit length (hours)',
             'daily_capacity': 'Daily capacity (guests per date)',
             'days_ahead': 'Open dates this many days ahead',
         }
         help_texts = {
             'interval_hours': 'For example 3 gives 08:00, 11:00, 14:00 and 17:00.',
-            'tour_hours': 'A group occupies the tour for this long. Starts that would overlap it are not offered.',
-            'daily_capacity': 'The most guests the tour takes on one date, across all of its start times.',
+            'tour_hours': 'How long one visit lasts. Starts that would overlap a booked visit are not offered.',
+            'daily_capacity': 'The most guests the place takes on one date, across all of its start times.',
         }
 
-    def __init__(self, *args, package, **kwargs):
+    def __init__(self, *args, destination, **kwargs):
         super().__init__(*args, **kwargs)
-        self.package = package
-        self.fields['min_guests'].initial = package.min_guests
-        self.fields['max_guests'].initial = package.max_guests
+        self.destination = destination
+        self.fields['min_guests'].initial = destination.min_guests
+        self.fields['max_guests'].initial = destination.max_guests
         self.fields['weekdays'].initial = sorted(self.instance.operating_days.split(','))
 
     def clean(self):
@@ -650,35 +608,26 @@ class ScheduleRuleForm(StyledFormMixin, forms.ModelForm):
 
     def save(self, commit=True):
         rule = super().save(commit=False)
-        rule.package = self.package
+        rule.destination = self.destination
         rule.operating_days = ','.join(sorted(self.cleaned_data['weekdays']))
         if commit:
             rule.save()
-            self.package.min_guests = self.cleaned_data['min_guests']
-            self.package.max_guests = self.cleaned_data['max_guests']
-            self.package.save(update_fields=['min_guests', 'max_guests'])
+            self.destination.min_guests = self.cleaned_data['min_guests']
+            self.destination.max_guests = self.cleaned_data['max_guests']
+            self.destination.save(update_fields=['min_guests', 'max_guests'])
         return rule
 
 
 class BroadcastForm(StyledFormMixin, forms.Form):
     title = forms.CharField(
         max_length=160, label='Subject',
-        widget=forms.TextInput(attrs={'placeholder': 'e.g. New sunset tour from January', 'maxlength': 160}),
+        widget=forms.TextInput(attrs={'placeholder': 'e.g. New opening hours from January', 'maxlength': 160}),
         help_text='A short line clients see first.')
     message = forms.CharField(
         max_length=2000, label='Message',
         widget=forms.Textarea(attrs={'rows': 6, 'maxlength': 2000,
                                      'placeholder': 'Write what clients need to know: what changes, when, and what to do.'}),
         help_text='Up to 2,000 characters. It appears in every client\'s notifications.')
-
-
-class PaymentStatusForm(StyledFormMixin, forms.ModelForm):
-    """Staff set a booking's payment status: Unpaid, Partially paid, Paid or Payment verified."""
-
-    class Meta:
-        model = Booking
-        fields = ('payment_status',)
-        labels = {'payment_status': 'Payment status'}
 
 
 class CoHostForm(StyledFormMixin, forms.ModelForm):
@@ -697,12 +646,12 @@ class CoHostForm(StyledFormMixin, forms.ModelForm):
 # ---------- Control Panel management forms (every area has its own form) ----------
 
 class ContactSettingsForm(StyledFormMixin, forms.ModelForm):
-    """Main contact details, WhatsApp and the payment phone number."""
+    """Main contact details and WhatsApp."""
 
     class Meta:
         model = SiteSettings
         fields = ['contact_intro', 'contact_email', 'contact_phone', 'contact_address',
-                  'whatsapp_number', 'payment_phone']
+                  'whatsapp_number']
         labels = {'contact_intro': 'Introduction on the Contact page'}
 
     def clean_whatsapp_number(self):
@@ -800,33 +749,33 @@ class BackgroundImageForm(StyledFormMixin, forms.ModelForm):
         fields = ['image']
 
 
-class AdminBookingForm(StyledFormMixin, forms.Form):
+class AdminBookingForm(PlacePickerMixin, StyledFormMixin, forms.Form):
     """Administrators change a booking: its slot, guests, duration and the client's details."""
 
     schedule = forms.ModelChoiceField(queryset=TourSchedule.objects.none(), label='Date and start time')
     guests = forms.IntegerField(min_value=1, label='Number of guests')
     duration_hours = forms.TypedChoiceField(
         choices=[(h, f"{h} hour{'s' if h != 1 else ''}") for h in range(1, MAX_BOOKING_HOURS + 1)],
-        coerce=int, label='Duration')
+        coerce=int, label='Visit length',
+        help_text='A longer visit is refused when it would run into another group.')
     full_name = forms.CharField(max_length=150)
     email = forms.EmailField()
     phone = forms.CharField(max_length=30)
     country = forms.CharField(max_length=80)
     special_requests = forms.CharField(widget=forms.Textarea(attrs={'rows': 3}), required=False)
-    destination = forms.ModelChoiceField(queryset=Destination.objects.none(), required=False,
-                                         label='Destination the client will visit')
+    extra_places = forms.ModelMultipleChoiceField(
+        queryset=Destination.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
+        label='Other places on the same visit')
 
-    def __init__(self, *args, package, current=None, **kwargs):
+    def __init__(self, *args, destination, current=None, **kwargs):
         super().__init__(*args, **kwargs)
-        places = package.destinations.filter(is_active=True).order_by('name')
-        self.fields['destination'].queryset = places if places.exists() else Destination.objects.filter(
-            is_active=True).order_by('name')
+        self.fields['extra_places'].queryset = Destination.objects.exclude(pk=destination.pk).order_by('name')
         # Upcoming hours only (plus the booking's own, even if it has passed), so the list stays short.
         current_id = getattr(current, 'pk', current)  # the booking's own hour stays listed even once passed
         upcoming = Q(date__gte=timezone.localdate())
         if current_id:
             upcoming |= Q(pk=current_id)
-        self.fields['schedule'].queryset = (TourSchedule.objects.filter(package=package).filter(upcoming)
+        self.fields['schedule'].queryset = (TourSchedule.objects.filter(destination=destination).filter(upcoming)
                                             .order_by('date', 'start_time'))
         self.fields['schedule'].help_text = 'Only free hours can be chosen; an hour another group has booked is refused.'
 

@@ -22,7 +22,7 @@ from PIL import Image
 
 from . import notifications
 from .models import (
-    Booking, DestinationPhoto, EmailLog, SiteSettings, Testimonial, TourPhoto, TourSchedule,
+    Booking, DestinationPhoto, EmailLog, SiteSettings, Testimonial, TourSchedule,
 )
 from .otp_testing import code_post, emailed_code
 from .reminders import send_due_reminders
@@ -62,7 +62,7 @@ class BrandingTests(MediaMixin, DataMixin, TestCase):
         self.assertContains(response, 'Branding saved.')
         site = SiteSettings.load()
         self.assertTrue(site.logo.name.startswith('site/'))
-        for url in [reverse('home'), reverse('packages'), reverse('destinations'), reverse('login')]:
+        for url in [reverse('home'), reverse('destinations'), reverse('destinations'), reverse('login')]:
             with self.subTest(url=url):
                 page = self.client.get(url).content.decode()
                 self.assertIn(site.logo.url, page)
@@ -133,10 +133,11 @@ class HeaderTests(DataMixin, TestCase):
     def test_header_has_every_main_link_and_is_fixed(self):
         page = self.client.get(reverse('about')).content.decode()
         self.assertIn('id="siteNav"', page)
-        for name in ['home', 'destinations', 'packages', 'about', 'contact', 'login', 'register']:
+        for name in ['home', 'destinations', 'about', 'contact', 'login']:
             with self.subTest(link=name):
                 self.assertIn(f'href="{reverse(name)}"', page)
-        self.assertIn('class="nav-book" href="/tours/#tour-list">Book Now</a>', page)
+        self.assertNotIn('class="nav-book"', page)  # the header has no "Book Now" link any more
+        self.assertNotIn(f'href="{reverse("register")}"', page)  # nor "Sign up"; the login page has it
         self.assertIn('id="menuBtn"', page)  # phones get the menu button
 
     def test_header_follows_the_signed_in_role(self):
@@ -167,8 +168,8 @@ class PolicyTests(DataMixin, TestCase):
         home = self.client.get(reverse('home')).content.decode()
         for slug in ['terms', 'privacy', 'booking-policy']:
             self.assertIn(reverse('policy', args=[slug]), home)
-        tour = self.client.get(self.package.get_absolute_url())
-        self.assertContains(tour, 'Cancel 48 hours ahead.')
+        place = self.client.get(self.destination.get_absolute_url())
+        self.assertContains(place, 'Cancel 48 hours ahead.')
 
 
 # ---------- emails ----------
@@ -186,7 +187,7 @@ class EmailSystemTests(DataMixin, TestCase):
         customer, staff = mail.outbox
         self.assertEqual(customer.to, ['amina@example.com'])
         self.assertIn(booking.reference, customer.body)
-        self.assertIn('Kigali Highlights', customer.body)
+        self.assertIn('Kimironko Market', customer.body)
         html = customer.alternatives[0][0]
         self.assertIn('We received your booking request', html)
         self.assertIn('+250 788 000 000', html)  # contact details in the footer
@@ -210,7 +211,7 @@ class EmailSystemTests(DataMixin, TestCase):
         self.client.force_login(self.user)
         refusal = SMTPAuthenticationError(535, b'Username and Password not accepted')
         with mock.patch('django.core.mail.EmailMultiAlternatives.send', side_effect=refusal):
-            response = self.client.post(reverse('book_package', args=[self.package.slug]),
+            response = self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                         self.booking_form_data(schedule=slot.pk), follow=True)
         booking = Booking.objects.get()
         self.assertContains(response, 'could not send the confirmation email')
@@ -223,7 +224,7 @@ class EmailSystemTests(DataMixin, TestCase):
     def test_a_successful_booking_says_the_email_was_sent(self):
         slot = self.slot()
         self.client.force_login(self.user)
-        response = self.client.post(reverse('book_package', args=[self.package.slug]),
+        response = self.client.post(reverse('book_destination', args=[self.destination.slug]),
                                     self.booking_form_data(schedule=slot.pk), follow=True)
         self.assertContains(response, 'A confirmation email was sent to amina@example.com')
 
@@ -304,7 +305,7 @@ class EmailCentreTests(DataMixin, TestCase):
 class ReminderTests(DataMixin, TestCase):
     def booking_starting_in(self, hours, status=Booking.Status.CONFIRMED):
         start = timezone.localtime() + timedelta(hours=hours)
-        slot = TourSchedule.objects.create(package=self.package, date=start.date(),
+        slot = TourSchedule.objects.create(destination=self.destination, date=start.date(),
                                            start_time=clock(start.hour, 0), capacity=10)
         booking = self.make_booking(status=status, travel_date=start.date())
         booking.schedule = slot
@@ -316,7 +317,7 @@ class ReminderTests(DataMixin, TestCase):
         later = self.booking_starting_in(24 * 5)
         self.assertEqual(send_due_reminders(), 1)
         self.assertEqual(mail.outbox[-1].to, ['amina@example.com'])
-        self.assertIn('Your tour is coming up', mail.outbox[-1].body)
+        self.assertIn('Your visit is coming up', mail.outbox[-1].body)
         soon.refresh_from_db()
         later.refresh_from_db()
         self.assertIsNotNone(soon.reminder_sent_at)
@@ -356,12 +357,12 @@ class ScheduleChangeTests(DataMixin, TestCase):
         self.client.force_login(self.staff)
         new_day = future(12)
         response = self.client.post(reverse('admin_schedule_edit', args=[slot.pk]), {
-            'package': self.package.pk, 'date': new_day.isoformat(), 'start_time': '11:00',
+            'destination': self.destination.pk, 'date': new_day.isoformat(), 'start_time': '11:00',
             'capacity': slot.capacity, 'is_open': 'on', 'notes': ''}, follow=True)
         self.assertContains(response, 'emailed about the change')
         message = mail.outbox[-1]
         self.assertEqual(message.to, ['amina@example.com'])
-        self.assertIn('The schedule for your tour changed', message.body)
+        self.assertIn('The time of your visit changed', message.body)
         self.assertIn('11:00', message.body)
         booking.refresh_from_db()
         self.assertEqual(booking.travel_date, new_day)
@@ -388,18 +389,15 @@ class ContentDetailTests(MediaMixin, DataMixin, TestCase):
             self.assertContains(page, text)
         self.assertContains(self.client.get(reverse('destinations')), 'The biggest market in Kigali.')
 
-    def test_tour_details_itinerary_and_gallery_appear(self):
-        for field, value in {'itinerary': '09:00 Meet\n10:00 Market', 'included': 'Guide\nWater',
-                             'excluded': 'Lunch', 'start_location': 'Kigali Convention Centre',
-                             'end_location': 'Nyamirambo', 'travel_instructions': 'Wear walking shoes.',
-                             'cancellation_policy': 'Free cancellation 24 hours ahead.'}.items():
-            setattr(self.package, field, value)
-        self.package.min_guests = 2
-        self.package.save()
-        TourPhoto.objects.create(package=self.package, image=png('t.png'), caption='Market lane')
-        page = self.client.get(self.package.get_absolute_url())
-        for text in ['Itinerary', '10:00 Market', 'Water', 'Lunch', 'Kigali Convention Centre', 'Nyamirambo',
-                     'Wear walking shoes.', 'Free cancellation 24 hours ahead.', 'Market lane', '2 to 4 guests']:
+    def test_booking_details_and_gallery_appear_on_the_destination_page(self):
+        self.destination.meeting_point = 'Kigali Convention Centre'
+        self.destination.visitor_info = 'Wear walking shoes.'
+        self.destination.min_guests = 2
+        self.destination.save()
+        DestinationPhoto.objects.create(destination=self.destination, image=png('t.png'), caption='Market lane')
+        page = self.client.get(self.destination.get_absolute_url())
+        for text in ['Kigali Convention Centre', 'Wear walking shoes.', 'Market lane', '2 to 4 guests',
+                     'About 3 hours', 'Free visit']:
             self.assertContains(page, text)
 
     def test_testimonials_appear_on_the_home_page_when_published(self):
@@ -412,7 +410,7 @@ class ContentDetailTests(MediaMixin, DataMixin, TestCase):
 
     def test_new_management_lists_open_for_staff(self):
         self.client.force_login(self.staff)
-        for section in ['destination_photos', 'tour_photos', 'testimonials']:
+        for section in ['destination_photos', 'testimonials']:
             with self.subTest(section=section):
                 self.assertEqual(self.client.get(reverse('content_list', args=[section])).status_code, 200)
                 self.assertEqual(self.client.get(reverse('content_new', args=[section])).status_code, 200)
@@ -420,6 +418,6 @@ class ContentDetailTests(MediaMixin, DataMixin, TestCase):
     def test_admin_sidebar_is_grouped_by_area(self):
         self.client.force_login(self.staff)
         page = self.client.get(reverse('admin_dashboard')).content.decode()
-        for group in ['Website management', 'Tour management', 'Booking management', 'Customer management',
+        for group in ['Website management', 'Destinations', 'Booking management', 'Customer management',
                       'Email management', 'Additional management']:
             self.assertIn(group, page)

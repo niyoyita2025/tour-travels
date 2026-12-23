@@ -7,7 +7,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import DatabaseError, connection
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,20 +15,16 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import notifications
+from . import notifications, scheduling
 from .forms import (
-    BookingForm, BookingStatusForm, InquiryForm, PaymentForm, PaymentStatusForm,
-    ReviewForm, TourSearchForm,
+    BookingStatusForm, InquiryForm, ReviewForm,
 )
 from .models import (
-    FAQ, ActivityLog, AboutSection, Booking, Category, ContactDetail, CultureItem, Destination, Inquiry,
-    Notification, Payment, Review, Testimonial, TourPackage,
+    FAQ, MAX_EXTRA_PLACES, VISIT_HOURS, AboutSection, ActivityLog, Booking, ContactDetail, CultureItem, Destination,
+    Inquiry, Review, Testimonial,
 )
 from .bookings import BookingUnavailable, expire_stale_holds, set_booking_status
-from .destination_tours import top_up_dates
-from .calendar_service import (
-    booking_statistics, hours_by_day, next_bookable_slots, slot_status, upcoming_bookable_slots,
-)
+from .calendar_service import booking_statistics, hours_by_day, next_bookable_slots
 from .roles import is_admin_user
 
 
@@ -53,7 +49,7 @@ def staff_required(view):
 
 def _customer_booking(request, reference):
     """Booking the current user may view: their own, or any booking for an administrator."""
-    qs = Booking.objects.select_related('package', 'user')
+    qs = Booking.objects.select_related('destination', 'user')
     if is_admin_user(request.user):
         return get_object_or_404(qs, reference=reference)
     return get_object_or_404(qs, reference=reference, user=request.user)
@@ -87,13 +83,11 @@ def permission_denied(request, exception=None):
 
 def home(request):
     destinations = Destination.objects.filter(is_active=True).order_by('-is_featured', 'name')[:8]
-    packages = TourPackage.objects.filter(is_active=True).order_by('-is_featured', 'title')[:3]
     return render(request, 'home.html', {
-        'destinations': destinations,
-        'packages': packages,
+        'destinations': _with_next_times(destinations),
         'culture_items': CultureItem.objects.filter(is_active=True),
         'testimonials': Testimonial.objects.filter(is_active=True)[:6],
-        'categories': Category.objects.all(),
+        'visit_hours': VISIT_HOURS,
         'form': InquiryForm(),
     })
 
@@ -112,7 +106,8 @@ def destination_list(request):
     if q:
         destinations = destinations.filter(Q(name__icontains=q) | Q(location__icontains=q) | Q(description__icontains=q))
     page = Paginator(destinations, 9).get_page(request.GET.get('page'))
-    return render(request, 'destinations.html', {'page': page, 'q': q})
+    page.object_list = _with_next_times(page.object_list)
+    return render(request, 'destinations.html', {'page': page, 'q': q, 'visit_hours': VISIT_HOURS})
 
 
 RATING_LABELS = [(5, 'Excellent'), (4, 'Good'), (3, 'Average'), (2, 'Poor'), (1, 'Terrible')]
@@ -133,18 +128,42 @@ def _published_or_preview(request, model, queryset=None, **lookup):
     return obj
 
 
+def _with_next_times(destinations):
+    """Give each destination the next time a guest can book it (`next_slot`)."""
+    destinations = list(destinations)
+    best = next_bookable_slots([destination.pk for destination in destinations])
+    for destination in destinations:
+        destination.next_slot = best.get(destination.pk)
+    return destinations
+
+
+def _own_visits(request, destination):
+    """What the signed-in guest can see about their own visits here: open bookings and whether to offer a review."""
+    if not request.user.is_authenticated:
+        return {'my_bookings': [], 'can_review': False, 'user_has_reviewed': False, 'review_form': None}
+    mine = request.user.bookings.filter(destination=destination)
+    reviewed = destination.reviews.filter(user=request.user).exists()
+    can_review = not reviewed and mine.filter(
+        status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED]).exists()
+    return {
+        'my_bookings': (mine.filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED])
+                        .select_related('schedule').order_by('travel_date')),
+        'can_review': can_review,
+        'user_has_reviewed': reviewed,
+        'review_form': ReviewForm() if can_review else None,
+    }
+
+
 def destination_detail(request, slug):
-    """An attraction page: title and rating, photos, About, The area, Reviews, and similar places.
-
-    Reviews are the published guest reviews of the tours that visit this destination.
-    """
+    """An attraction page guests can book from: photos, About, free start times, the area, and guest reviews."""
     destination = _published_or_preview(request, Destination, slug=slug)
-    tours = _with_next_dates(destination.packages.filter(is_active=True).order_by('title'))
-    photos = list(destination.photos.filter(is_active=True))
+    if destination.is_live:
+        expire_stale_holds()
+        scheduling.top_up(destination)  # there are always dates ahead
+    booking_days = hours_by_day(destination, days=4) if destination.is_live else []
 
-    reviews = (Review.objects.filter(is_published=True, package__is_active=True, package__destinations=destination)
-               .select_related('user', 'package').distinct())
-    counts = dict(reviews.order_by().values_list('rating').annotate(n=Count('id', distinct=True)))
+    reviews = destination.reviews.filter(is_published=True).select_related('user')
+    counts = dict(reviews.order_by().values_list('rating').annotate(n=Count('id')))
     total = sum(counts.values())
     average = round(sum(r * n for r, n in counts.items()) / total, 1) if total else None
     breakdown = [{'stars': stars, 'label': label, 'count': counts.get(stars, 0),
@@ -160,11 +179,16 @@ def destination_detail(request, slug):
     area = destination.location.split(',')[-1].strip() or destination.location
     nearby = list(others.filter(location__icontains=area).order_by('-is_featured', 'name')[:4])
     popular = list(others.exclude(pk__in=[d.pk for d in nearby]).order_by('-is_featured', 'name')[:8])
+    rule = getattr(destination, 'schedule_rule', None)
+    visit_hours = rule.tour_hours if rule else VISIT_HOURS
 
     return render(request, 'destination_detail.html', {
         'destination': destination,
-        'photos': photos,
-        'tours': tours,
+        'photos': list(destination.photos.filter(is_active=True)),
+        'booking_days': booking_days,
+        'next_slot': next_bookable_slots([destination.pk]).get(destination.pk) if destination.is_live else None,
+        'visit_hours': visit_hours,
+        'max_extra_places': MAX_EXTRA_PLACES,
         'review_page': page,
         'review_sort': sort,
         'review_total': total,
@@ -173,91 +197,20 @@ def destination_detail(request, slug):
         'highlights': highlights,
         'nearby': nearby,
         'popular': popular,
-        'review_tour': tours[0] if tours else None,
-        'questions': [f'How long should I spend at {destination.name}?',
-                      f'Which tours visit {destination.name}?',
-                      'What are the open dates and prices?'],
+        'questions': [f'How long is a visit to {destination.name}?',
+                      f'When can I visit {destination.name}?',
+                      'How do tips work?'],
+        **_own_visits(request, destination),
     })
 
 
-def _with_next_dates(tours):
-    """Give each tour its next open date (`next_slot`) and how full that date is (`next_status`)."""
-    tours = list(tours)
-    best = next_bookable_slots([tour.pk for tour in tours])
-    for tour in tours:
-        tour.next_slot = best.get(tour.pk)
-        tour.next_status = slot_status(tour.next_slot) if tour.next_slot else None
-    return tours
-
-
-def package_list(request):
-    form = TourSearchForm(request.GET or None)
-    packages = TourPackage.objects.filter(is_active=True).select_related('category').prefetch_related('destinations')
-    if form.is_valid():
-        data = form.cleaned_data
-        if data['q']:
-            packages = packages.filter(
-                Q(title__icontains=data['q']) | Q(summary__icontains=data['q'])
-                | Q(description__icontains=data['q']) | Q(destinations__name__icontains=data['q'])).distinct()
-        if data['category']:
-            packages = packages.filter(category=data['category'])
-        packages = packages.order_by(data['sort'] or 'title')
-    # Category chips: every category that has active tours, with how many. New categories appear automatically.
-    category_chips = (Category.objects
-                      .annotate(tour_count=Count('packages', filter=Q(packages__is_active=True), distinct=True))
-                      .filter(tour_count__gt=0)
-                      .order_by('name'))
-    active_category = form.cleaned_data.get('category') if form.is_valid() else None
-    page = Paginator(packages, 9).get_page(request.GET.get('page'))
-    page.object_list = _with_next_dates(page.object_list)  # each tour shows its next open date and Book now
-    return render(request, 'packages.html', {
-        'page': page,
-        'form': form,
-        'categories': Category.objects.all(),
-        'category_chips': category_chips,
-        'active_category': active_category,
-    })
-
-
-def package_detail(request, slug):
-    package = _published_or_preview(
-        request, TourPackage, TourPackage.objects.select_related('category').prefetch_related('destinations'),
-        slug=slug)
-    reviews = package.reviews.filter(is_published=True).select_related('user')[:20]
-    can_review = False
-    review_form = None
-    user_has_reviewed = False
-    if request.user.is_authenticated:
-        user_has_reviewed = package.reviews.filter(user=request.user).exists()
-        has_trip = package.bookings.filter(
-            user=request.user,
-            status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED],
-        ).exists()
-        can_review = has_trip and not user_has_reviewed
-        if can_review:
-            review_form = ReviewForm()
-    top_up_dates(package)  # automatic destination tours always have dates ahead
-    open_dates = [{'slot': slot, 'status': slot_status(slot)} for slot in upcoming_bookable_slots(package)]
-    booking_days = hours_by_day(package, days=4)
-    my_bookings = []
-    if request.user.is_authenticated:
-        my_bookings = (request.user.bookings
-                       .filter(package=package, status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED])
-                       .select_related('schedule')
-                       .order_by('travel_date'))
-    return render(request, 'package_detail.html', {
-        'package': package,
-        'reviews': reviews,
-        'can_review': can_review,
-        'user_has_reviewed': user_has_reviewed,
-        'review_form': review_form,
-        'open_dates': open_dates,
-        'next_date': open_dates[0] if open_dates else None,
-        'booking_days': booking_days,
-        'my_bookings': my_bookings,
-        'photos': package.photos.filter(is_active=True),
-        'rule': getattr(package, 'schedule_rule', None),
-    })
+def old_tour_link(request, slug='', rest=''):
+    """Tour pages are gone: guests book a destination directly. Old links (emails, bookmarks) land on the place."""
+    for candidate in (slug, slug.removeprefix('visit-')):
+        destination = Destination.objects.filter(slug=candidate, is_active=True).first() if candidate else None
+        if destination:
+            return redirect(destination, permanent=True)
+    return redirect('destinations')
 
 
 def contact(request):
@@ -272,11 +225,11 @@ def contact(request):
         initial = {}
         if request.user.is_authenticated:
             initial = {'name': request.user.get_full_name(), 'email': request.user.email}
-        package_slug = request.GET.get('tour')
-        if package_slug:
-            pkg = TourPackage.objects.filter(slug=package_slug, is_active=True).first()
-            if pkg:
-                initial['package'] = pkg.pk
+        destination_slug = request.GET.get('place')
+        if destination_slug:
+            chosen = Destination.objects.filter(slug=destination_slug, is_active=True).first()
+            if chosen:
+                initial['destination'] = chosen.pk
         form = InquiryForm(initial=initial)
     return render(request, 'contact.html', {
         'form': form,
@@ -294,7 +247,7 @@ def contact(request):
 def dashboard(request):
     if is_admin_user(request.user):
         return redirect('admin_dashboard')  # administrators use their own dashboard
-    bookings = request.user.bookings.select_related('package')
+    bookings = request.user.bookings.select_related('destination')
     today = timezone.localdate()
     context = {
         'bookings': bookings[:5],
@@ -309,7 +262,7 @@ def dashboard(request):
 
 @login_required
 def booking_history(request):
-    bookings = request.user.bookings.select_related('package')
+    bookings = request.user.bookings.select_related('destination')
     status = request.GET.get('status', '')
     if status in Booking.Status.values:
         bookings = bookings.filter(status=status)
@@ -326,13 +279,9 @@ def booking_history(request):
 @login_required
 def booking_detail(request, reference):
     booking = _customer_booking(request, reference)
-    is_admin = is_admin_user(request.user)
-    # Payment is arranged outside the website. Staff record amounts received and set the status.
     return render(request, 'booking_detail.html', {
         'booking': booking,
-        'payments': booking.payments.select_related('recorded_by'),
-        'record_form': PaymentForm(booking=booking) if (is_admin and booking.balance_due > 0) else None,
-        'payment_status_form': PaymentStatusForm(instance=booking) if is_admin else None,
+        'extra_places': booking.extra_places.all(),
         'booking_status_choices': Booking.Status.choices,
     })
 
@@ -359,25 +308,25 @@ def cancel_booking(request, reference):
 @login_required
 @require_POST
 def review_create(request, slug):
-    package = get_object_or_404(TourPackage, slug=slug, is_active=True)
-    eligible = package.bookings.filter(
+    destination = get_object_or_404(Destination, slug=slug, is_active=True)
+    eligible = destination.bookings.filter(
         user=request.user, status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED]).exists()
     if not eligible:
-        messages.error(request, 'You can review a tour after a confirmed booking for it.')
-        return redirect('package_detail', slug=slug)
-    if package.reviews.filter(user=request.user).exists():
-        messages.info(request, 'You have already reviewed this tour.')
-        return redirect('package_detail', slug=slug)
+        messages.error(request, 'You can review a place after a confirmed booking for it.')
+        return redirect('destination_detail', slug=slug)
+    if destination.reviews.filter(user=request.user).exists():
+        messages.info(request, 'You have already reviewed this place.')
+        return redirect('destination_detail', slug=slug)
     form = ReviewForm(request.POST)
     if form.is_valid():
         review = form.save(commit=False)
-        review.package = package
+        review.destination = destination
         review.user = request.user
         review.save()
         messages.success(request, 'Thank you for your review!')
     else:
         messages.error(request, 'Please choose a rating and write a short comment.')
-    return redirect('package_detail', slug=slug)
+    return redirect('destination_detail', slug=slug)
 
 
 # ---------- staff dashboard ----------
@@ -385,20 +334,12 @@ def review_create(request, slug):
 @staff_required
 def admin_dashboard(request):
     expire_stale_holds()
-    bookings = Booking.objects.select_related('package', 'user')
+    bookings = Booking.objects.select_related('destination', 'user')
     context = {
         'booking_count': bookings.count(),
         'pending_bookings': bookings.filter(status=Booking.Status.PENDING).count(),
-        'recorded_total': Payment.objects.aggregate(s=Sum('amount'))['s'] or 0,
-        'payment_counts': {value: bookings.filter(payment_status=value).count()
-                           for value in Booking.PaymentStatus.values},
-        'payment_status_choices': Booking.PaymentStatus.choices,
-        'payment_followups': bookings.filter(payment_status__in=[Booking.PaymentStatus.UNPAID,
-                                                                 Booking.PaymentStatus.PARTIAL])
-                                     .exclude(status=Booking.Status.CANCELLED)[:15],
-        'open_inquiries': Inquiry.objects.filter(is_resolved=False).select_related('package')[:20],
+        'open_inquiries': Inquiry.objects.filter(is_resolved=False).select_related('destination')[:20],
         'recent_bookings': bookings[:25],
-        'package_count': TourPackage.objects.count(),
         'review_count': Review.objects.count(),
         'status_form': BookingStatusForm(),
         'confirmed_count': bookings.filter(status=Booking.Status.CONFIRMED).count(),
@@ -425,37 +366,20 @@ def _back(request, default):
 @staff_required
 @require_POST
 def admin_booking_status(request, pk):
-    booking = get_object_or_404(Booking.objects.select_related('package', 'schedule'), pk=pk)
+    booking = get_object_or_404(Booking.objects.select_related('destination', 'schedule'), pk=pk)
     new_status = request.POST.get('status')
     if new_status not in Booking.Status.values:
         messages.error(request, 'Invalid booking status.')
         return _back(request, reverse('admin_dashboard'))
     old = booking.status
     try:
-        booking = set_booking_status(booking, new_status)  # keeps the tour's seat count correct
+        booking = set_booking_status(booking, new_status)  # keeps the place's seat count correct
     except BookingUnavailable as exc:
         messages.error(request, str(exc))
     else:
         if booking.status != old:
             notifications.booking_status_changed(booking, actor=request.user)
         messages.success(request, f'Booking {booking.reference} is now {booking.get_status_display().lower()}.')
-    return _back(request, reverse('admin_dashboard'))
-
-
-@staff_required
-@require_POST
-def admin_booking_payment_status(request, pk):
-    """Staff set a booking's payment status by hand: Unpaid, Partially paid, Paid or Payment verified."""
-    booking = get_object_or_404(Booking.objects.select_related('package', 'user'), pk=pk)
-    form = PaymentStatusForm(request.POST, instance=booking)
-    if form.is_valid():
-        old = Booking.objects.get(pk=pk).payment_status
-        booking = form.save()
-        if booking.payment_status != old:
-            notifications.payment_status_changed(booking, actor=request.user)
-        messages.success(request, f'Payment status for {booking.reference}: {booking.get_payment_status_display()}.')
-    else:
-        messages.error(request, 'Choose a valid payment status.')
     return _back(request, reverse('admin_dashboard'))
 
 

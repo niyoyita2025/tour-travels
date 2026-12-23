@@ -1,7 +1,7 @@
 """
 Booking reminder emails.
 
-`send_due_reminders()` emails every pending or confirmed booking whose tour starts within
+`send_due_reminders()` emails every pending or confirmed booking whose visit starts within
 SiteSettings.reminder_hours_before and that has not had its reminder yet. It runs from:
 
 * `python manage.py send_booking_reminders` (for a scheduled job), and
@@ -25,7 +25,7 @@ BATCH = 25  # at most this many emails per run, so a visit is never held up for 
 _LAST_RUN_KEY = 'booking-reminders-last-run'
 
 
-def tour_start(booking):
+def visit_start(booking):
     start = booking.schedule.start_time if booking.schedule_id else time(9, 0)
     return timezone.make_aware(datetime.combine(booking.travel_date, start))
 
@@ -44,12 +44,12 @@ def send_due_reminders(now=None):
                   .filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED], reminder_sent_at__isnull=True,
                           travel_date__gte=now.astimezone(timezone.get_current_timezone()).date(),
                           travel_date__lte=window_end.astimezone(timezone.get_current_timezone()).date())
-                  .select_related('package', 'schedule', 'user'))
+                  .select_related('destination', 'schedule', 'user'))
     sent = 0
     for booking in candidates[:BATCH * 4]:
         if sent >= BATCH:
             break
-        if not now < tour_start(booking) <= window_end:
+        if not now < visit_start(booking) <= window_end:
             continue
         with transaction.atomic():
             # Claim the booking first, so two runs at once never send the same reminder twice.

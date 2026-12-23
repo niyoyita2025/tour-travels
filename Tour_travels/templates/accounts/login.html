@@ -5,7 +5,7 @@
 <section class="auth-wrap"><div class="container">
   <div class="auth-card">
     <h1>Welcome back</h1>
-    <p>Log in to manage your bookings and payments.</p>
+    <p>Log in to manage your bookings.</p>
     <form method="post" action="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}" novalidate>
       {% csrf_token %}
       <div class="stack">

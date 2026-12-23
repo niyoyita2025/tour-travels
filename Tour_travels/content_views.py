@@ -23,15 +23,14 @@ from PIL import Image
 from .models import Publishable
 
 from . import notifications, scheduling
-from .destination_tours import auto_tours_blocking, ensure_destination_tour, remove_auto_tours
 from .forms import (
-    AboutSectionForm, CategoryForm, CoHostForm, ContactDetailForm, CultureItemForm, DestinationForm,
+    AboutSectionForm, CoHostForm, ContactDetailForm, CultureItemForm, DestinationForm,
     DestinationPhotoForm, DetailBookForm, DetailLinkForm, DetailPhotoForm, DetailSectionForm, FAQForm,
-    ReviewAdminForm, SiteSettingsForm, SocialLinkForm, TestimonialForm, TourPackageForm, TourPhotoForm,
+    ReviewAdminForm, SiteSettingsForm, SocialLinkForm, TestimonialForm,
 )
 from .models import (
-    FAQ, AboutSection, Category, CoHost, ContactDetail, CultureItem, Destination, DestinationPhoto, DetailBook,
-    DetailLink, DetailPhoto, DetailSection, Review, SiteSettings, SocialLink, Testimonial, TourPackage, TourPhoto,
+    FAQ, AboutSection, CoHost, ContactDetail, CultureItem, Destination, DestinationPhoto, DetailBook,
+    DetailLink, DetailPhoto, DetailSection, Review, SiteSettings, SocialLink, Testimonial,
 )
 from .views import staff_required
 
@@ -40,16 +39,9 @@ from .views import staff_required
 SECTIONS = {
     'destinations': {
         'model': Destination, 'form': DestinationForm, 'title': 'Destinations', 'singular': 'destination',
-        'help': 'Places shown on the destinations page and the home page.',
+        'help': 'Places guests can visit and book. Unpublished places are hidden from guests.',
         'columns': [('Name', 'name'), ('Location', 'location'), ('Featured', 'is_featured'),
                     ('Published', 'is_active')],
-        'can_add': True,
-    },
-    'tours': {
-        'model': TourPackage, 'form': TourPackageForm, 'title': 'Tours', 'singular': 'tour',
-        'help': 'Tour packages, prices and details. Unpublished tours are hidden from customers.',
-        'columns': [('Title', 'title'), ('Category', 'category'), ('Price (USD)', 'price'),
-                    ('Featured', 'is_featured'), ('Published', 'is_active')],
         'can_add': True,
     },
     'destination_photos': {
@@ -61,24 +53,12 @@ SECTIONS = {
                     ('Shown', 'is_active')],
         'can_add': True,
     },
-    'tour_photos': {
-        'model': TourPhoto, 'form': TourPhotoForm, 'title': 'Tour galleries', 'singular': 'tour photo',
-        'help': 'Extra photos shown in the gallery on each tour page. The main photo is set on the tour itself.',
-        'columns': [('Tour', 'package'), ('Caption', 'caption'), ('Order', 'order'), ('Shown', 'is_active')],
-        'can_add': True,
-    },
     'testimonials': {
         'model': Testimonial, 'form': TestimonialForm, 'title': 'Testimonials', 'singular': 'testimonial',
-        'help': 'Quotes from past guests shown on the home page. Tour reviews written by customers are '
+        'help': 'Quotes from past guests shown on the home page. Reviews of places written by customers are '
                 'managed under Reviews.',
         'columns': [('Name', 'name'), ('From', 'origin'), ('Rating', 'rating'), ('Order', 'order'),
                     ('Published', 'is_active')],
-        'can_add': True,
-    },
-    'categories': {
-        'model': Category, 'form': CategoryForm, 'title': 'Categories', 'singular': 'category',
-        'help': 'Groups used to filter tours.',
-        'columns': [('Name', 'name'), ('Slug', 'slug')],
         'can_add': True,
     },
     'faqs': {
@@ -150,8 +130,8 @@ SECTIONS = {
     'reviews': {
         'model': Review, 'form': ReviewAdminForm, 'title': 'Reviews', 'singular': 'review',
         'help': 'Guest reviews. Untick Published to hide a review without deleting it. '
-                'Customers write reviews from the tour page.',
-        'columns': [('Tour', 'package'), ('Guest', 'user'), ('Rating', 'rating'), ('Published', 'is_published')],
+                'Customers write reviews from the destination page.',
+        'columns': [('Destination', 'destination'), ('Guest', 'user'), ('Rating', 'rating'), ('Published', 'is_published')],
         'can_add': False,
     },
 }
@@ -186,11 +166,11 @@ def content_index(request):
 # Where each kind of item appears on the public website, for "View on site".
 VIEW_ON_SITE = {
     'faqs': 'faq', 'testimonials': 'home', 'culture': 'home', 'social': 'home', 'cohosts': 'home',
-    'contact_details': 'contact', 'about_sections': 'about', 'categories': 'packages',
+    'contact_details': 'contact', 'about_sections': 'about',
     'detail_photos': 'details', 'detail_books': 'details', 'detail_links': 'details', 'detail_sections': 'details',
 }
 # Gallery sections: (parent field, label) for adding several photos at once.
-GALLERIES = {'destination_photos': ('destination', 'Destination'), 'tour_photos': ('package', 'Tour')}
+GALLERIES = {'destination_photos': ('destination', 'Destination')}
 SEARCHABLE = (dj_models.CharField, dj_models.TextField, dj_models.EmailField, dj_models.URLField,
               dj_models.SlugField)
 
@@ -203,9 +183,8 @@ def _public_url(section, obj):
     """The public page that shows this item, or ''."""
     if hasattr(obj, 'get_absolute_url'):
         return obj.get_absolute_url()
-    for parent in ('destination', 'package'):
-        if hasattr(obj, parent) and getattr(obj, parent, None) is not None:
-            return getattr(obj, parent).get_absolute_url()
+    if getattr(obj, 'destination', None) is not None:
+        return obj.destination.get_absolute_url()
     name = VIEW_ON_SITE.get(section)
     try:
         return reverse(name) if name else ''
@@ -219,8 +198,8 @@ def _search(model, query):
     for field in model._meta.get_fields():
         if isinstance(field, SEARCHABLE):
             q |= Q(**{f'{field.name}__icontains': query})
-        elif isinstance(field, dj_models.ForeignKey) and field.name in ('destination', 'package', 'user'):
-            target = {'destination': 'name', 'package': 'title', 'user': 'username'}[field.name]
+        elif isinstance(field, dj_models.ForeignKey) and field.name in ('destination', 'user'):
+            target = {'destination': 'name', 'user': 'username'}[field.name]
             q |= Q(**{f'{field.name}__{target}__icontains': query})
     return q
 
@@ -300,11 +279,8 @@ def content_form(request, section, pk=None):
             notifications.log_activity(request.user, f'content.{section}.saved', f'{verb} {cfg["singular"]}: {item}')
             extra = ''
             if section == 'destinations' and obj is None:
-                # Every new destination gets its own bookable tour, with open dates, straight away.
-                tour = ensure_destination_tour(item)
-                extra = f' Its bookable tour "{tour.title}" is ready with open dates.'
-            if section == 'tours' and obj is None and scheduling.use_hourly_timetable(item):
-                # A new tour opens hourly start times straight away; each hour goes to the first group to book it.
+                # A new destination opens hourly start times straight away; each goes to the first group to book it.
+                scheduling.open_hours(item)
                 extra = ' It is open for booking every hour from 08:00 to 17:00.'
             state = f' Status: {item.publish_status_label}.' if flag else ''
             messages.success(request, f'{verb} {cfg["singular"]}: {item}.{state}{extra}')
@@ -380,7 +356,7 @@ class GalleryUploadForm(forms.Form):
 
 @staff_required
 def content_gallery_upload(request, section):
-    """Add several gallery photos at once to one destination or tour."""
+    """Add several gallery photos at once to one destination."""
     if section not in GALLERIES:
         raise Http404
     cfg = _section(section)
@@ -431,21 +407,9 @@ def content_delete(request, section, pk):
     if request.method != 'POST':
         return render(request, 'content/confirm_delete.html', {
             'section': section, 'cfg': cfg, 'obj': obj, 'publishable': _publishable(cfg)})
-    if section == 'destinations':
-        # Tours are never changed by deleting a destination. Only the automatic tour made for it goes with it,
-        # and only when nobody has booked it and it visits no other place. Anything else refuses the deletion.
-        blocking = auto_tours_blocking(obj)
-        if blocking:
-            count = len(blocking)
-            messages.error(request, f'"{name}" is visited by {count} tour{"s" if count != 1 else ""} that must stay '
-                                    '(they have bookings or other places), so it cannot be deleted. Unpublish it '
-                                    'to hide it. Its tours stay as they are.')
-            return redirect('content_list', section=section)
     try:
         with transaction.atomic():
-            if section == 'destinations':
-                remove_auto_tours(obj)
-            obj.delete()
+            obj.delete()  # a destination takes its timetable and unbooked start times with it
     except ProtectedError:
         messages.error(request, f'"{name}" cannot be deleted because bookings use it. '
                                 'Unpublish it to hide it instead.')

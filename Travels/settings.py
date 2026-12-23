@@ -236,19 +236,10 @@ SITE_URL = os.environ.get('SITE_URL') or os.environ.get('RENDER_EXTERNAL_URL') o
 
 # Booking calendar policy
 BOOKING_HOLD_HOURS = int(os.environ.get('BOOKING_HOLD_HOURS', '48'))  # pending requests keep seats this long
-CANCELLATION_NOTICE_HOURS = int(os.environ.get('CANCELLATION_NOTICE_HOURS', '48'))  # cancel up to this long before a tour
+CANCELLATION_NOTICE_HOURS = int(os.environ.get('CANCELLATION_NOTICE_HOURS', '48'))  # cancel up to this long before a visit
 LIMITED_SEATS_THRESHOLD = int(os.environ.get('LIMITED_SEATS_THRESHOLD', '3'))  # yellow when this few seats remain
 
-# Each destination gets a bookable tour automatically. These set how that tour starts.
-AUTO_TOUR_PRICE = os.environ.get('AUTO_TOUR_PRICE', '20.00')  # USD per guest; stored only, never shown to visitors
-AUTO_TOUR_MIN_GUESTS = int(os.environ.get('AUTO_TOUR_MIN_GUESTS', '2'))  # every tour takes at least this many guests
-AUTO_TOUR_MAX_GUESTS = int(os.environ.get('AUTO_TOUR_MAX_GUESTS', '8'))
-AUTO_TOUR_CAPACITY = int(os.environ.get('AUTO_TOUR_CAPACITY', '2'))  # seats per open date and session
-AUTO_TOUR_DAYS_AHEAD = int(os.environ.get('AUTO_TOUR_DAYS_AHEAD', '30'))  # open dates kept this many days ahead
-# Morning and evening sessions, opened on every date: comma-separated start times.
-AUTO_TOUR_START_TIMES = [t.strip() for t in os.environ.get('AUTO_TOUR_START_TIMES', '09:00,17:00').split(',')
-                         if t.strip()]
-# Contact details, WhatsApp number, payment instructions and the staff
+# Contact details, WhatsApp number and the staff
 # notification email are managed in the staff dashboard (Website content).
 
 

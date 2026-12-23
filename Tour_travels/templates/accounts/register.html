@@ -6,7 +6,7 @@
 <section class="auth-wrap"><div class="container">
   <div class="auth-card">
     <h1>Create your account</h1>
-    <p>Save your details, book tours and track your payments in one place.</p>
+    <p>Save your details, book free visits and follow them in one place.</p>
     <form method="post" action="{% url 'register' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}" novalidate data-busy-text="Sending your code…">
       {% csrf_token %}
       <div class="stack">

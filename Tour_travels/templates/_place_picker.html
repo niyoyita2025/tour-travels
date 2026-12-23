@@ -1,0 +1,15 @@
+{# Other places for the same visit: photo tiles the guest can tick. Used by the booking form and the admin form. #}
+<fieldset class="place-picker{% if field.errors %} has-error{% endif %}">
+  <legend>{{ field.label }}</legend>
+  {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+  <div class="place-picker-grid">
+    {% for choice in form.place_choices %}
+      <label class="place-pick">
+        <input type="checkbox" name="extra_places" value="{{ choice.place.pk }}"{% if choice.checked %} checked{% endif %}>
+        <span class="place-pick-img"{% if choice.place.photo_url %} style="background-image:url('{{ choice.place.photo_url }}')"{% endif %} aria-hidden="true"></span>
+        <span class="place-pick-name">{{ choice.place.name }}<small>{{ choice.place.location }}</small></span>
+      </label>
+    {% endfor %}
+  </div>
+  {{ field.errors }}
+</fieldset>
