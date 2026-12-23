@@ -8,9 +8,9 @@ Automatic timetables. A place with a ScheduleRule gets its start times made for 
                    the rule are removed, capacities are aligned, and the window is opened again.
 * top_up           keeps a place bookable when visitors open its calendar.
 * first_fitting_slot  the earliest start time on a date that can take a group of this size now.
-* use_hourly_timetable  the website's standard timetable: a start time every hour from 08:00 to 17:00,
+* use_hourly_timetable  the website's standard timetable: two visits a day, starting at 09:00 and 14:00,
                    each taken by the first group that books it. A visit lasts up to VISIT_HOURS, and the start
-                   times it covers are closed, so two groups never meet at the same place.
+                   times it covers are closed everywhere (there is one guide).
 * open_hours       makes a destination bookable: called when one is added.
 
 Booked times are never removed or changed here. Conflicts, daily capacity and seats are still
@@ -26,8 +26,9 @@ from .calendar_service import effective_remaining, schedules_in_range
 from .models import VISIT_HOURS, ScheduleRule, TourSchedule
 
 
-HOURLY_FIRST_START = time(8, 0)
-HOURLY_LAST_START = time(17, 0)
+HOURLY_FIRST_START = time(9, 0)    # the morning visit
+HOURLY_LAST_START = time(14, 0)    # the afternoon visit
+HOURLY_INTERVAL_HOURS = 5          # 09:00, then 14:00: two visits a day
 HOURLY_DAYS_AHEAD = 30
 
 
@@ -130,11 +131,11 @@ def use_hourly_timetable(destination, today=None):
     if rule_for(destination) is not None:
         return False
     today = today or timezone.localdate()
-    starts = HOURLY_LAST_START.hour - HOURLY_FIRST_START.hour + 1
+    starts = (HOURLY_LAST_START.hour - HOURLY_FIRST_START.hour) // HOURLY_INTERVAL_HOURS + 1
     with transaction.atomic():
         ScheduleRule.objects.create(
             destination=destination, default_start=HOURLY_FIRST_START, last_start=HOURLY_LAST_START,
-            interval_hours=1, tour_hours=VISIT_HOURS, days_ahead=HOURLY_DAYS_AHEAD,
+            interval_hours=HOURLY_INTERVAL_HOURS, tour_hours=VISIT_HOURS, days_ahead=HOURLY_DAYS_AHEAD,
             daily_capacity=max(starts * destination.max_guests, 1))
         TourSchedule.objects.filter(destination=destination, group_only=False, date__gte=today,
                                     bookings__isnull=True).delete()

@@ -31,16 +31,33 @@ def can_use():
     return bool(os.environ.get('ANTHROPIC_API_KEY', '').strip())
 
 
+REPORT_PROMPT = (
+    'You write the summary at the top of a booking report for the owner of a small guided-visit business in '
+    'Kigali, Rwanda. Rewrite the REPORT below as one short, clear paragraph followed by the next steps. Use only '
+    'the facts given and keep every number exactly. Do not add facts, names or advice that is not in the report. '
+    'Reply in English, in plain text without markdown.'
+)
+
+
 def phrase(question, facts, model_name):
     """Return the reworded reply, or None when the model is not used or the call fails."""
+    return _call(SYSTEM_PROMPT, f'FACTS:\n{facts}\n\nVISITOR QUESTION: {question}', model_name, 400)
+
+
+def summarise_report(report_text, model_name):
+    """A reworded report summary, or None when the model is not used or the call fails."""
+    return _call(REPORT_PROMPT, f'REPORT:\n{report_text}', model_name, 600)
+
+
+def _call(system, content, model_name, max_tokens):
     key = os.environ.get('ANTHROPIC_API_KEY', '').strip()
     if not key:
         return None
     payload = {
         'model': model_name,
-        'max_tokens': 400,
-        'system': SYSTEM_PROMPT,
-        'messages': [{'role': 'user', 'content': f'FACTS:\n{facts}\n\nVISITOR QUESTION: {question}'}],
+        'max_tokens': max_tokens,
+        'system': system,
+        'messages': [{'role': 'user', 'content': content}],
     }
     request = urllib.request.Request(
         API_URL,

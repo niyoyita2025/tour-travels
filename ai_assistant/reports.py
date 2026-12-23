@@ -96,3 +96,20 @@ def create(user, days=180):
     title = f'Booking report, last {days} days, {timezone.localdate():%d %b %Y}'
     return AnalyticsReport.objects.create(title=title, period_days=days, body=body, data=_jsonable(data),
                                           created_by=user)
+
+
+def create_period(user, period, anchor):
+    """Build and save a daily, weekly or monthly report (see period_reports). Returns the saved AnalyticsReport."""
+    from . import llm, period_reports
+    from .models import AssistantConfig
+
+    data = period_reports.build(period, anchor)
+    body = period_reports.text(data)
+    config = AssistantConfig.load()
+    if config.use_llm and llm.can_use():
+        reworded = llm.summarise_report(body, config.model_name)
+        if reworded:
+            data['ai_summary'] = reworded
+    days = (date.fromisoformat(data['end']) - date.fromisoformat(data['start'])).days + 1
+    return AnalyticsReport.objects.create(title=f'{data["period_name"]} report: {data["label"]}', period_days=days,
+                                          body=body, data=_jsonable(data), created_by=user)

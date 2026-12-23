@@ -1,0 +1,94 @@
+{% extends 'layouts/admin.html' %}
+{% block title %}{{ report.title }}{% endblock %}
+
+{% block dash %}
+<div class="dash-head">
+  <div>
+    <span class="kicker"><a class="linkish" href="{% url 'ai_reports' %}">← Reports</a></span>
+    <h1>{{ report.title }}</h1>
+    <p class="adm-lead">Created {{ report.created_at|date:"j M Y, H:i" }}{% if report.created_by %} by {{ report.created_by.first_name|default:report.created_by.username }}{% endif %}{% if data.previous_label %} · compared with {{ data.previous_label }}{% endif %}</p>
+  </div>
+  <div class="rpt-downloads">
+    <a class="btn btn-dark" href="{% url 'ai_report_export' report.pk 'pdf' %}">⬇ PDF</a>
+    <a class="btn btn-primary" href="{% url 'ai_report_export' report.pk 'xlsx' %}">⬇ Excel</a>
+    <form method="post" action="{% url 'ai_report_delete' report.pk %}" onsubmit="return confirm('Delete this report?');">{% csrf_token %}<button class="btn btn-light" type="submit">Delete</button></form>
+  </div>
+</div>
+
+{% if not data.period %}
+  <div class="panel"><pre class="rpt-pre">{{ report.body }}</pre></div>
+{% else %}
+  <div class="rpt-kpis">
+    {% for row in data.comparison %}
+      <div class="rpt-kpi">
+        <span>{{ row.label }}</span>
+        <strong>{{ row.value }}</strong>
+        <small>{% if row.change is None %}before: {{ row.previous }}{% else %}<em class="{% if row.change > 0 %}is-up{% elif row.change < 0 %}is-down{% endif %}">{% if row.change > 0 %}▲{% elif row.change < 0 %}▼{% else %}={% endif %} {{ row.change }}%</em> vs {{ row.previous }}{% endif %}</small>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="rpt-grid">
+    <section class="panel rpt-summary">
+      <h2>Summary</h2>
+      {% if data.ai_summary %}<p class="rpt-ai">{{ data.ai_summary|linebreaksbr }}</p>{% endif %}
+      <ul class="rpt-points">{% for line in data.highlights %}<li>{{ line }}</li>{% endfor %}</ul>
+      <h3>Next steps</h3>
+      <ul class="rpt-points rpt-actions">{% for line in data.actions %}<li>{{ line }}</li>{% endfor %}</ul>
+    </section>
+
+    <section class="panel">
+      <h2>Your guide</h2>
+      <div class="rpt-meter" role="img" aria-label="{{ data.guide.usage }}% of visit times booked"><span style="width:{{ data.guide.usage }}%"></span></div>
+      <p class="rpt-meter-text"><strong>{{ data.guide.booked }} of {{ data.guide.offered }}</strong> visit times booked ({{ data.guide.usage }}%)</p>
+      <ul class="rpt-mini">
+        <li><span>Morning (09:00)</span><strong>{{ data.guide.morning }}</strong></li>
+        <li><span>Afternoon (14:00)</span><strong>{{ data.guide.afternoon }}</strong></li>
+        <li><span>Messages answered</span><strong>{{ data.messages.answered }} / {{ data.messages.received }}</strong></li>
+        <li><span>New reviews</span><strong>{{ data.reviews.count }}{% if data.reviews.average %} · {{ data.reviews.average }}★{% endif %}</strong></li>
+      </ul>
+      {% if data.statuses %}
+        <h3>Visits by status</h3>
+        <div class="rpt-tags">{% for row in data.statuses %}<span class="status {{ row.status }}">{{ row.label }}: {{ row.count }}</span>{% endfor %}</div>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if data.days %}
+    <section class="panel">
+      <h2>Day by day</h2>
+      <div class="rpt-bars">
+        {% for day in data.days %}
+          <div class="rpt-bar" title="{{ day.label }}: {{ day.visits }} visit{{ day.visits|pluralize }}, {{ day.guests }} guest{{ day.guests|pluralize }}">
+            <span class="rpt-bar-fill" style="height:{% if day.offered %}{% widthratio day.visits day.offered 100 %}{% else %}0{% endif %}%"></span>
+            <small>{{ day.label|slice:":3" }}<br>{{ day.label|slice:"4:6" }}</small>
+          </div>
+        {% endfor %}
+      </div>
+      <p class="rpt-note">Each bar shows how many of that day's visit times were booked.</p>
+    </section>
+  {% endif %}
+
+  <div class="rpt-grid">
+    <section class="panel">
+      <h2>Places</h2>
+      {% if data.places %}
+        <div class="table-wrap"><table>
+          <thead><tr><th>Place</th><th>Visits</th><th>Guests</th><th>Added as extra</th></tr></thead>
+          <tbody>{% for p in data.places %}<tr><td>{{ p.name }}</td><td>{{ p.visits }}</td><td>{{ p.guests }}</td><td>{{ p.as_extra }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+      {% else %}<p class="rpt-note">No visits in this period.</p>{% endif %}
+    </section>
+    <section class="panel">
+      <h2>Visits</h2>
+      {% if data.visits %}
+        <div class="table-wrap"><table>
+          <thead><tr><th>Reference</th><th>Day</th><th>Start</th><th>Places</th><th>Guests</th><th>Status</th></tr></thead>
+          <tbody>{% for v in data.visits %}<tr><td>{{ v.reference }}</td><td>{{ v.day }}</td><td>{{ v.start }}</td><td>{{ v.place }}{% for e in v.extras %} → {{ e }}{% endfor %}</td><td>{{ v.guests }}</td><td><span class="status {{ v.status }}">{{ v.status_label }}</span></td></tr>{% endfor %}</tbody>
+        </table></div>
+      {% else %}<p class="rpt-note">No visits in this period.</p>{% endif %}
+    </section>
+  </div>
+  <p class="rpt-note">Made from the website's booking records. Reports list booking references only, never customer names or contact details.</p>
+{% endif %}
+{% endblock %}

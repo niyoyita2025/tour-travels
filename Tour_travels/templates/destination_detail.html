@@ -152,8 +152,8 @@
       {# ================= Book ================= #}
       <section class="attr-section" id="book">
         <h2>Book your free visit</h2>
-        <p class="hours-intro">Pick a date on the calendar, then a free hour. The hour is yours alone: one group at a time, so once a group books an hour,
-          the next guest takes the next free one.</p>
+        <p class="hours-intro">Pick a date on the calendar, then a free time. There are two visits a day, at 09:00 and 14:00. Each is yours
+          alone: the first group to book it takes it, and the next guest takes the next free one.</p>
 
         {% if booking_days %}
           {% if popular or nearby %}
@@ -168,10 +168,10 @@
           </div>
           {% endif %}
 
-          <h3>Pick a date, then an hour</h3>
+          <h3>Pick a date, then 09:00 or 14:00</h3>
           <div class="book-cal" data-book-cal>
             <div class="hours-legend cal-key" aria-hidden="true">
-              <span><i class="dot free"></i>Free hours</span>
+              <span><i class="dot free"></i>Visits left</span>
               <span><i class="dot taken"></i>Fully booked</span>
               <span><i class="dot closed"></i>Not offered</span>
             </div>
@@ -189,8 +189,8 @@
                       <span class="book-cal-day is-outside" aria-hidden="true"></span>
                     {% elif cell.entry and cell.entry.free_count %}
                       <a class="book-cal-day is-free" href="#day-{{ cell.date|date:'Y-m-d' }}" data-pick="{{ cell.date|date:'Y-m-d' }}"
-                         aria-label="{{ cell.date|date:'l j F' }}: {{ cell.entry.free_count }} free hour{{ cell.entry.free_count|pluralize }}">
-                        <b>{{ cell.date.day }}</b><small>{{ cell.entry.free_count }} free</small></a>
+                         aria-label="{{ cell.date|date:'l j F' }}: {{ cell.entry.free_count }} visit{{ cell.entry.free_count|pluralize }} left">
+                        <b>{{ cell.date.day }}</b><small>{{ cell.entry.free_count }} left</small></a>
                     {% elif cell.entry %}
                       <span class="book-cal-day is-full" aria-label="{{ cell.date|date:'l j F' }}: fully booked"><b>{{ cell.date.day }}</b><small>Booked</small></span>
                     {% else %}
@@ -254,7 +254,7 @@
 
         <h3>How it works</h3>
         <ol class="visit-steps">
-          <li><strong>Book a free hour.</strong> We confirm it by email. There is nothing to pay.</li>
+          <li><strong>Book a free visit, at 09:00 or 14:00.</strong> We confirm it by email. There is nothing to pay.</li>
           <li><strong>Meet your guide{% if destination.meeting_point %} at {{ destination.meeting_point }}{% endif %}.</strong> You spend about {{ visit_hours }} hours together, here and at any other places you added.</li>
           <li><strong>Tip if you enjoyed it.</strong> You decide the amount. If you would like more time together, agree it with your guide.</li>
         </ol>

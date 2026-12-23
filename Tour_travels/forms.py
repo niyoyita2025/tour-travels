@@ -21,6 +21,7 @@ from .models import (
 )
 from .models import BIO_MAX_LENGTH, MAX_BOOKING_HOURS, MAX_EXTRA_PLACES, VISIT_HOURS
 from .models import MAX_IMAGE_BYTES as MAX_LOGO_BYTES
+from .phone import whatsapp_digits
 
 User = get_user_model()
 
@@ -660,7 +661,7 @@ class ContactSettingsForm(StyledFormMixin, forms.ModelForm):
             raise forms.ValidationError('Use digits only, in international format, for example 250788000000.')
         if digits and not 8 <= len(digits) <= 15:
             raise forms.ValidationError('A WhatsApp number has between 8 and 15 digits.')
-        return digits
+        return whatsapp_digits(digits) or digits  # 0788... is saved as 250788...
 
 
 class AboutTextForm(StyledFormMixin, forms.ModelForm):

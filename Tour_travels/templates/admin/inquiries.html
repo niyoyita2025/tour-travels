@@ -17,36 +17,8 @@
 </nav>
 
 {% if page.object_list %}
-  <div class="adm-list">
-    {% for inquiry in page %}
-      <article class="adm-message{% if not inquiry.is_resolved %} is-open{% endif %}">
-        <header class="adm-message-head">
-          <div class="adm-avatar" aria-hidden="true">{{ inquiry.name|first|upper }}</div>
-          <div>
-            <h3>{{ inquiry.name }} <span class="status {% if inquiry.is_resolved %}completed{% else %}pending{% endif %}">{% if inquiry.is_resolved %}Answered{% else %}Waiting for a reply{% endif %}</span></h3>
-            <p class="adm-contact">
-              <a href="mailto:{{ inquiry.email }}">{{ inquiry.email }}</a>{% if inquiry.phone %} · <a href="tel:{{ inquiry.phone }}">{{ inquiry.phone }}</a>{% endif %}
-              · {{ inquiry.created_at|date:"D j M Y, H:i" }}
-            </p>
-          </div>
-        </header>
-
-        {% if inquiry.destination %}<p class="adm-tour">About: <strong>{{ inquiry.destination.name }}</strong></p>{% endif %}
-        <blockquote class="adm-quote">{{ inquiry.message|linebreaksbr }}</blockquote>
-
-        <div class="adm-reply">
-          <a class="btn btn-dark btn-sm" href="mailto:{{ inquiry.email }}?subject={{ 'Your message to '|urlencode }}{{ site.site_name|default:'Explore Rwanda'|urlencode }}&amp;body={{ 'Hello '|urlencode }}{{ inquiry.name|urlencode }}%2C%0A%0AThank%20you%20for%20your%20message.%0A%0A">✉ Reply by email</a>
-          {% if inquiry.whatsapp %}
-            <a class="btn btn-light btn-sm" href="https://wa.me/{{ inquiry.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
-          {% endif %}
-          {% if inquiry.is_resolved %}
-            <form class="inline-form" method="post" action="{% url 'admin_inquiry_reopen' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-light btn-sm" type="submit">Move back to waiting</button></form>
-          {% else %}
-            <form class="inline-form" method="post" action="{% url 'admin_inquiry_resolve' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-sm" type="submit">✓ Mark as answered</button></form>
-          {% endif %}
-        </div>
-      </article>
-    {% endfor %}
+  <div class="rec-list">
+    {% for inquiry in page %}{% include 'admin/_message_record.html' %}{% endfor %}
   </div>
   {% include '_pagination.html' %}
 {% else %}

@@ -9,15 +9,15 @@ import os
 
 from django.contrib import messages
 from django.core.cache import cache
-from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from Tour_travels import notifications
 from Tour_travels.views import staff_required
 
-from . import engine, reports
+from . import engine, exports, period_reports, reports
 from .forms import AssistantConfigForm
 from .models import AnalyticsReport, AssistantConfig
 
@@ -84,14 +84,52 @@ def analytics_page(request):
 @staff_required
 def reports_page(request):
     if request.method == 'POST':
-        days = _window(request)
-        report = reports.create(request.user, days)
+        period = request.POST.get('period', 'day')
+        if period not in period_reports.PERIODS:
+            period = 'day'
+        anchor = period_reports.parse_anchor(request.POST.get('date'))
+        report = reports.create_period(request.user, period, anchor)
         notifications.log_activity(request.user, 'ai.report', f'Created {report.title}')
-        messages.success(request, 'The report is ready. It contains totals and patterns only.')
-        return redirect('ai_reports')
+        messages.success(request, 'The report is ready. Download it as PDF or Excel below.')
+        return redirect('ai_report_detail', pk=report.pk)
     return render(request, 'ai_assistant/reports.html', {
-        'reports': AnalyticsReport.objects.all()[:30], 'windows': WINDOWS,
+        'reports': AnalyticsReport.objects.select_related('created_by')[:40],
+        'periods': period_reports.PERIODS, 'today': timezone.localdate(),
     })
+
+
+@staff_required
+def report_detail(request, pk):
+    report = get_object_or_404(AnalyticsReport, pk=pk)
+    return render(request, 'ai_assistant/report_detail.html', {'report': report, 'data': report.data or {}})
+
+
+@staff_required
+def report_export(request, pk, kind):
+    report = get_object_or_404(AnalyticsReport, pk=pk)
+    if kind not in ('xlsx', 'pdf'):
+        raise Http404('Reports download as pdf or xlsx.')
+    if kind == 'xlsx':
+        content = exports.to_xlsx(report)
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    else:
+        from Tour_travels.models import SiteSettings
+        content = exports.to_pdf(report, SiteSettings.load().site_name or 'Explore Rwanda')
+        mime = 'application/pdf'
+    response = HttpResponse(content, content_type=mime)
+    response['Content-Disposition'] = f'attachment; filename="{exports.filename(report, kind)}"'
+    return response
+
+
+@staff_required
+@require_POST
+def report_delete(request, pk):
+    report = get_object_or_404(AnalyticsReport, pk=pk)
+    title = report.title
+    report.delete()
+    notifications.log_activity(request.user, 'ai.report', f'Deleted {title}')
+    messages.success(request, 'Report deleted.')
+    return redirect('ai_reports')
 
 
 @staff_required

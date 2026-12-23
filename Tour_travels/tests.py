@@ -824,7 +824,7 @@ class BookingCalendarTests(DataMixin, TestCase):
         self.client.get(reverse('visit_calendar', args=[self.destination.slug]))  # warm-up, no assertion
         response = self.client.get(reverse('visit_calendar', args=[self.destination.slug]),
                                    {'date': schedule.date.isoformat()})
-        self.assertContains(response, 'day-limited')
+        self.assertContains(response, 'day-available')  # its only visit is still free
         self.hold(self.other, schedule, guests=1, status=Booking.Status.CONFIRMED)
         response = self.client.get(reverse('visit_calendar', args=[self.destination.slug]),
                                    {'date': schedule.date.isoformat()})

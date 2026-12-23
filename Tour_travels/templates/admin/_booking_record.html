@@ -1,0 +1,49 @@
+{# One booking as a card. Used on the Bookings page and the Overview. Needs `booking`; `compact` hides the long details. #}
+<article class="rec rec-booking is-{{ booking.status }}">
+  <div class="rec-date" aria-label="{{ booking.travel_date|date:'l j F Y' }}">
+    <span class="rec-date-wd">{{ booking.travel_date|date:"D" }}</span>
+    <span class="rec-date-day">{{ booking.travel_date|date:"j" }}</span>
+    <span class="rec-date-mon">{{ booking.travel_date|date:"M Y" }}</span>
+    <span class="rec-time">{% if booking.schedule %}{{ booking.schedule.start_time|time:"H:i" }}{% else %}—{% endif %}</span>
+    {% if booking.travel_date == today %}<span class="rec-today">Today</span>{% endif %}
+  </div>
+
+  <div class="rec-body">
+    <header class="rec-head">
+      <div class="rec-who">
+        <h3>{{ booking.full_name }}</h3>
+        <a class="rec-ref" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a>
+      </div>
+      <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
+    </header>
+
+    <p class="rec-route">
+      <span class="rec-pin" aria-hidden="true">📍</span>
+      <strong>{{ booking.destination.name }}</strong>{% with extras=booking.extra_places.all %}{% for place in extras %}<span class="rec-arrow" aria-hidden="true">→</span>{{ place.name }}{% endfor %}{% endwith %}
+    </p>
+
+    <ul class="rec-chips">
+      <li>👥 {{ booking.guests }} guest{{ booking.guests|pluralize }}</li>
+      <li>⏱ {{ booking.duration_hours }} hour{{ booking.duration_hours|pluralize }}</li>
+      <li><a href="mailto:{{ booking.email }}">✉ {{ booking.email }}</a></li>
+      {% if booking.phone %}<li><a href="tel:{{ booking.phone }}">☎ {{ booking.phone }}</a></li>{% endif %}
+      {% if booking.country %}<li>🌍 {{ booking.country }}</li>{% endif %}
+    </ul>
+
+    {% if booking.status == 'pending' and booking.expires_at %}
+      <p class="rec-hold">⏳ Held until {{ booking.expires_at|date:"D j M, H:i" }} — confirm before then, or the time is released.</p>
+    {% endif %}
+    {% if booking.special_requests and not compact %}<p class="rec-note"><span>Guest note</span>{{ booking.special_requests }}</p>{% endif %}
+
+    <footer class="rec-actions">
+      {% if booking.status == 'pending' %}
+        <form method="post" action="{% url 'admin_booking_status' booking.pk %}">{% csrf_token %}<input type="hidden" name="status" value="confirmed"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-sm" type="submit">✓ Confirm</button></form>
+      {% endif %}
+      <a class="btn btn-light btn-sm" href="{{ booking.get_absolute_url }}">View</a>
+      <a class="btn btn-light btn-sm" href="{% url 'admin_booking_edit' booking.pk %}">Change day, time or details</a>
+      {% if booking.status == 'pending' or booking.status == 'confirmed' %}
+        <form class="rec-danger" method="post" action="{% url 'admin_booking_status' booking.pk %}" onsubmit="return confirm('Cancel booking {{ booking.reference }} for {{ booking.full_name|escapejs }}? The time becomes free again and the client is told.');">{% csrf_token %}<input type="hidden" name="status" value="cancelled"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-danger btn-sm" type="submit">Cancel booking</button></form>
+      {% endif %}
+    </footer>
+  </div>
+</article>

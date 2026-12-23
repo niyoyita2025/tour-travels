@@ -281,7 +281,7 @@ def content_form(request, section, pk=None):
             if section == 'destinations' and obj is None:
                 # A new destination opens hourly start times straight away; each goes to the first group to book it.
                 scheduling.open_hours(item)
-                extra = ' It is open for booking every hour from 08:00 to 17:00.'
+                extra = ' It is open for booking every day at 09:00 and 14:00.'
             state = f' Status: {item.publish_status_label}.' if flag else ''
             messages.success(request, f'{verb} {cfg["singular"]}: {item}.{state}{extra}')
             if action == 'preview':

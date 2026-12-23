@@ -28,7 +28,7 @@
 
   function dayText(day) {
     if (day.status === 'available' || day.status === 'limited') {
-      return day.remaining + (day.remaining === 1 ? ' seat left' : ' seats left');
+      return day.visits_left + ' left';
     }
     if (day.status === 'full') return 'Fully booked';
     return day.label;

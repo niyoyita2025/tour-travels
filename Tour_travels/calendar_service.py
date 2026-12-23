@@ -106,11 +106,12 @@ def _day_status(day, slots, today):
     live = [s for s in slots if s.is_open and not s.has_started and not s.reserved_by_time]
     if not live:
         return NONE
-    remaining = sum(effective_remaining(s) for s in live)
-    pending = sum((s.pending_seats or 0) for s in live)
-    if remaining == 0:
+    free = [s for s in live if effective_remaining(s) > 0]
+    if not free:
         return FULL
-    if pending or remaining <= settings.LIMITED_SEATS_THRESHOLD:
+    # Part of the day already taken (e.g. 1 of 2 visits left), or a request still waiting: yellow.
+    offered = [s for s in slots if s.is_open and not s.has_started]
+    if len(free) < len(offered) or any(s.pending_seats for s in live):
         return LIMITED
     return AVAILABLE
 
@@ -197,6 +198,9 @@ def build_month(year, month, destination=None, today=None, with_bookings=False):
                 'label': STATUS_LABELS[status],
                 'remaining': sum(effective_remaining(s) for s in live),
                 'capacity': sum(s.capacity for s in live),
+                # Visits (start times) still free that day, out of the day's start times: at most 2.
+                'visits_left': sum(1 for s in live if effective_remaining(s) > 0),
+                'visits_total': len(day_slots),
                 'booked': sum(s.seats_booked for s in day_slots),
                 'all_capacity': sum(s.capacity for s in day_slots),
                 'slots': [_slot_payload(s, destination_slug) for s in day_slots],
@@ -223,7 +227,8 @@ def availability_payload(year, month, destination=None, today=None):
     for week in data['weeks']:
         for day in week:
             days[day['iso']] = {'status': day['status'], 'label': day['label'],
-                                'remaining': day['remaining'], 'capacity': day['capacity']}
+                                'remaining': day['remaining'], 'capacity': day['capacity'],
+                                'visits_left': day['visits_left']}
             for slot in day['slots']:
                 slots[str(slot['id'])] = {'remaining': slot['remaining'], 'bookable': slot['bookable'],
                                           'booked': slot['booked'], 'capacity': slot['capacity']}

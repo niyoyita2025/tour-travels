@@ -21,6 +21,7 @@ from .forms import (
     AdminAccountForm, AdminBookingForm, AdminCustomerForm, BroadcastForm, ProfileForm,
 )
 from .models import ActivityLog, Booking, Inquiry, Review, UserProfile
+from .phone import whatsapp_digits
 from .views import _back, staff_required
 
 User = get_user_model()
@@ -64,16 +65,6 @@ def admin_bookings(request):
         'today': today,
         'status_choices': Booking.Status.choices,
     })
-
-
-def whatsapp_digits(phone):
-    """A phone number as wa.me expects it: digits only, with the country code (Rwanda's 250 for a leading 0)."""
-    digits = ''.join(ch for ch in (phone or '') if ch.isdigit())
-    if digits.startswith('00'):
-        digits = digits[2:]
-    elif digits.startswith('0'):
-        digits = '250' + digits[1:]
-    return digits if len(digits) >= 9 else ''
 
 
 # ---------- customers ----------

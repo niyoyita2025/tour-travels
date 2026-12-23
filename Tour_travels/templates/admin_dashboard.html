@@ -25,6 +25,36 @@
   <div class="stat"><span>Administrators</span><strong>{{ admin_count }}</strong></div>
 </div>
 
+<div class="rec-inbox">
+  <section class="rec-panel">
+    <header class="rec-panel-head">
+      <div><h2>Latest bookings</h2><p>{% if pending_bookings %}{{ pending_bookings }} waiting for you to confirm{% else %}Nothing waiting for confirmation{% endif %}</p></div>
+      <a class="btn btn-light btn-sm" href="{% url 'admin_bookings' %}">All bookings →</a>
+    </header>
+    {% if recent_bookings %}
+      <div class="rec-list">
+        {% for booking in recent_bookings %}{% include 'admin/_booking_record.html' with compact=True %}{% endfor %}
+      </div>
+    {% else %}
+      <p class="rec-empty">No bookings yet. They appear here as soon as a guest books a visit.</p>
+    {% endif %}
+  </section>
+
+  <section class="rec-panel">
+    <header class="rec-panel-head">
+      <div><h2>New messages</h2><p>{% if open_inquiry_count %}{{ open_inquiry_count }} waiting for a reply{% else %}Every message is answered{% endif %}</p></div>
+      <a class="btn btn-light btn-sm" href="{% url 'admin_inquiries' %}">All messages →</a>
+    </header>
+    {% if open_inquiries %}
+      <div class="rec-list">
+        {% for inquiry in open_inquiries %}{% include 'admin/_message_record.html' with compact=True %}{% endfor %}
+      </div>
+    {% else %}
+      <p class="rec-empty">No messages waiting. 🎉 Messages from the Contact page appear here.</p>
+    {% endif %}
+  </section>
+</div>
+
 <div class="cp-grid">
   <section class="cp-card">
     <div class="cp-card-head"><span class="cp-icon">📅</span><div><h2>Booking Management</h2><p>Reservations and booking calendars</p></div></div>
@@ -112,40 +142,4 @@
   </div>
 </div>
 
-<div class="panel">
-  <div class="dash-head" style="margin-bottom:14px"><h2 style="margin:0">Recent bookings</h2>
-    <a class="linkish" href="{% url 'admin_bookings' %}">All bookings →</a></div>
-  {% if recent_bookings %}
-    <div class="table-wrap"><table>
-      <thead><tr><th>Reference</th><th>Customer</th><th>Destination</th><th>Date</th><th>Starts</th><th>Hours</th><th>Status</th><th>Change status</th></tr></thead>
-      <tbody>
-        {% for booking in recent_bookings %}
-          <tr>
-            <td><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></td>
-            <td>{{ booking.full_name }}<br><small>{{ booking.email }}</small></td>
-            <td>{{ booking.destination.name }}{% include '_visit_route.html' %}</td>
-            <td>{{ booking.travel_date|date:"j M Y" }}</td>
-            <td>{% if booking.schedule %}{{ booking.schedule.start_time|time:"H:i" }}{% else %}—{% endif %}</td>
-            <td>{{ booking.duration_hours }}</td>
-            <td><span class="status {{ booking.status }}">{{ booking.get_status_display }}</span></td>
-            <td>
-              <form class="inline-form" method="post" action="{% url 'admin_booking_status' booking.pk %}">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ request.path }}">
-                <select class="input" name="status" style="width:auto;padding:8px" aria-label="Status for {{ booking.reference }}">
-                  {% for value, label in status_form.fields.status.choices %}
-                    <option value="{{ value }}"{% if value == booking.status %} selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select>
-                <button class="btn btn-dark btn-sm" type="submit">Save</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table></div>
-  {% else %}
-    <p style="color:var(--muted)">No bookings yet.</p>
-  {% endif %}
-</div>
 {% endblock %}

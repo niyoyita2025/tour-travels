@@ -331,8 +331,9 @@ def admin_dashboard(request):
     context = {
         'booking_count': bookings.count(),
         'pending_bookings': bookings.filter(status=Booking.Status.PENDING).count(),
-        'open_inquiries': Inquiry.objects.filter(is_resolved=False).select_related('destination')[:20],
-        'recent_bookings': bookings[:25],
+        'open_inquiries': Inquiry.objects.filter(is_resolved=False).select_related('destination')[:5],
+        'recent_bookings': bookings.select_related('schedule')[:6],
+        'today': timezone.localdate(),
         'review_count': Review.objects.count(),
         'status_form': BookingStatusForm(),
         'confirmed_count': bookings.filter(status=Booking.Status.CONFIRMED).count(),

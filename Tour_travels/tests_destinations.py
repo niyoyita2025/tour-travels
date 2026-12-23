@@ -79,6 +79,20 @@ class DestinationPageTests(DataMixin, TestCase):
         self.client.force_login(self.user)
         self.assertContains(self.client.get(booking.get_absolute_url()), 'Send your tip by Mobile Money to')
 
+    def test_a_whatsapp_number_saved_with_a_leading_zero_still_opens_the_chat(self):
+        from .models import SiteSettings
+        SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(whatsapp_number='0799363380')
+        for url in [self.destination.get_absolute_url(), reverse('home'), reverse('contact')]:
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, 'https://wa.me/250799363380')
+                self.assertNotContains(page, 'https://wa.me/0799363380')
+        self.client.force_login(self.staff)
+        self.client.post(reverse('contact_manage'), {
+            'contact_intro': 'Hi', 'contact_email': 'g@example.com', 'contact_phone': '0799 363 380',
+            'contact_address': 'Kigali', 'whatsapp_number': '0799 363 380'})
+        self.assertEqual(SiteSettings.load().whatsapp_number, '250799363380')
+
     def test_a_page_without_open_times_offers_contact_instead(self):
         response = self.client.get(self.destination.get_absolute_url())
         self.assertContains(response, 'No open hours right now')
@@ -208,7 +222,7 @@ class DestinationAdministrationTests(DataMixin, TestCase):
         response = self.client.post(reverse('content_new', args=['destinations']), {
             'name': 'Lake Kivu', 'slug': '', 'location': 'Rusizi, Rwanda', 'description': 'Calm water.',
             'map_link': '', 'image_url': '', 'min_guests': 2, 'max_guests': 6, 'is_active': 'on'}, follow=True)
-        self.assertContains(response, 'open for booking every hour')
+        self.assertContains(response, 'open for booking every day at 09:00 and 14:00')
         lake = Destination.objects.get(name='Lake Kivu')
         self.assertEqual(ScheduleRule.objects.get(destination=lake).tour_hours, 3)
         self.assertEqual(upcoming_bookable_slots(lake)[0].capacity, 6)

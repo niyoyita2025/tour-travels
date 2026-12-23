@@ -91,7 +91,7 @@ class MoveToursToDestinationsTests(TransactionTestCase):
     """Runs the real migrations on old data: tours become destinations and nothing guests made is lost."""
 
     BEFORE = [('Tour_travels', '0019_storedfile')]
-    AFTER = [('Tour_travels', '0023_visit_wording')]
+    AFTER = [('Tour_travels', '0025_two_visits_a_day')]
 
     def tearDown(self):
         executor = MigrationExecutor(connection)

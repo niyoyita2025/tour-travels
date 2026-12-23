@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from .models import BackgroundImage, CoHost, Destination, SiteSettings, SocialLink, UserProfile
 from .roles import is_admin_user
+from .phone import whatsapp_digits
 
 POLICY_PAGES = {  # slug -> (SiteSettings field, title). The public pages are in website_views.policy_page.
     'terms': ('terms_text', 'Terms and conditions'),
@@ -25,7 +26,7 @@ def site_settings(request):
     context = {
         'site': site,
         'site_name': site.site_name,
-        'whatsapp_number': site.whatsapp_number,
+        'whatsapp_number': whatsapp_digits(site.whatsapp_number),  # 07... saved earlier still opens the chat
         'current_year': timezone.localdate().year,
         'hold_hours': settings.BOOKING_HOLD_HOURS,
         'cancel_hours': settings.CANCELLATION_NOTICE_HOURS,

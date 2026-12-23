@@ -301,10 +301,10 @@ class ScheduleRule(models.Model):
     """
 
     destination = models.OneToOneField(Destination, on_delete=models.CASCADE, related_name='schedule_rule')
-    default_start = models.TimeField(default=time(8, 0), help_text='The first start time of the day.')
-    last_start = models.TimeField(default=time(17, 0), help_text='The latest start time of the day.')
+    default_start = models.TimeField(default=time(9, 0), help_text='The first start time of the day.')
+    last_start = models.TimeField(default=time(14, 0), help_text='The latest start time of the day.')
     interval_hours = models.PositiveSmallIntegerField(
-        default=1, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
+        default=5, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],
         help_text='Hours from one start time to the next.')
     tour_hours = models.PositiveSmallIntegerField(
         default=VISIT_HOURS, validators=[MinValueValidator(1), MaxValueValidator(MAX_BOOKING_HOURS)],

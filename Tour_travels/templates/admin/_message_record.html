@@ -1,0 +1,31 @@
+{# One contact message as a card. Used on the Messages page and the Overview. Needs `inquiry`; `compact` shortens the text. #}
+<article class="rec rec-message{% if not inquiry.is_resolved %} is-open{% else %} is-answered{% endif %}">
+  <div class="rec-avatar" aria-hidden="true">{{ inquiry.name|first|upper }}</div>
+  <div class="rec-body">
+    <header class="rec-head">
+      <div class="rec-who">
+        <h3>{{ inquiry.name }}</h3>
+        <span class="rec-when">{{ inquiry.created_at|date:"D j M Y, H:i" }} · {{ inquiry.created_at|timesince }} ago</span>
+      </div>
+      <span class="status {% if inquiry.is_resolved %}completed{% else %}pending{% endif %}">{% if inquiry.is_resolved %}Answered{% else %}Waiting for a reply{% endif %}</span>
+    </header>
+
+    <ul class="rec-chips">
+      <li><a href="mailto:{{ inquiry.email }}">✉ {{ inquiry.email }}</a></li>
+      {% if inquiry.phone %}<li><a href="tel:{{ inquiry.phone }}">☎ {{ inquiry.phone }}</a></li>{% endif %}
+      {% if inquiry.destination %}<li class="rec-chip-place">📍 About {{ inquiry.destination.name }}</li>{% endif %}
+    </ul>
+
+    <blockquote class="rec-bubble">{% if compact %}{{ inquiry.message|truncatechars:180 }}{% else %}{{ inquiry.message|linebreaksbr }}{% endif %}</blockquote>
+
+    <footer class="rec-actions">
+      <a class="btn btn-dark btn-sm" href="mailto:{{ inquiry.email }}?subject={{ 'Your message to '|urlencode }}{{ site.site_name|default:'Explore Rwanda'|urlencode }}&amp;body={{ 'Hello '|urlencode }}{{ inquiry.name|urlencode }}%2C%0A%0AThank%20you%20for%20your%20message.%0A%0A">✉ Reply by email</a>
+      {% if inquiry.whatsapp %}<a class="btn btn-light btn-sm" href="https://wa.me/{{ inquiry.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+      {% if inquiry.is_resolved %}
+        <form method="post" action="{% url 'admin_inquiry_reopen' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-light btn-sm" type="submit">Move back to waiting</button></form>
+      {% else %}
+        <form method="post" action="{% url 'admin_inquiry_resolve' inquiry.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-sm" type="submit">✓ Mark as answered</button></form>
+      {% endif %}
+    </footer>
+  </div>
+</article>

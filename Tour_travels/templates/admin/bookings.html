@@ -6,7 +6,7 @@
   <div>
     <span class="kicker">Booking management</span>
     <h1>Reservations</h1>
-    <p class="adm-lead">Each booking shows its day and hour, who booked and how many guests. Pending requests are waiting for you to confirm them.</p>
+    <p class="adm-lead">Every visit guests booked: the day and time, who is coming, the places they chose and how to reach them. Pending requests are waiting for you to confirm them.</p>
   </div>
   <a class="btn btn-dark" href="{% url 'admin_calendar' %}">Open the booking calendar</a>
 </div>
@@ -47,50 +47,8 @@
 </form>
 
 {% if page.object_list %}
-  <div class="adm-list">
-    {% for booking in page %}
-      <article class="adm-booking is-{{ booking.status }}">
-        <div class="adm-when">
-          <span class="adm-day">{{ booking.travel_date|date:"j" }}</span>
-          <span class="adm-month">{{ booking.travel_date|date:"M Y" }}</span>
-          <span class="adm-hour">{% if booking.schedule %}{{ booking.schedule.start_time|time:"H:i" }}{% else %}—{% endif %}</span>
-          {% if booking.travel_date == today %}<span class="adm-today">Today</span>{% endif %}
-        </div>
-
-        <div class="adm-main">
-          <div class="adm-title-row">
-            <h3>{{ booking.full_name }}</h3>
-            <span class="status {{ booking.status }}">{{ booking.get_status_display }}</span>
-          </div>
-          <p class="adm-tour">{{ booking.destination.name }}{% with extras=booking.extra_places.all %}{% if extras %} · also {% for place in extras %}{{ place.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% endwith %}</p>
-          <ul class="adm-facts">
-            <li><span>Guests</span>{{ booking.guests }}</li>
-            <li><span>Length</span>{{ booking.duration_hours }} hour{{ booking.duration_hours|pluralize }}</li>
-            <li><span>Reference</span><a class="linkish" href="{{ booking.get_absolute_url }}">{{ booking.reference }}</a></li>
-          </ul>
-          <p class="adm-contact">
-            <a href="mailto:{{ booking.email }}">{{ booking.email }}</a>
-            {% if booking.phone %} · <a href="tel:{{ booking.phone }}">{{ booking.phone }}</a>{% endif %}
-            {% if booking.country %} · {{ booking.country }}{% endif %}
-          </p>
-          {% if booking.status == 'pending' and booking.expires_at %}
-            <p class="adm-hold">Held until {{ booking.expires_at|date:"D j M, H:i" }} — confirm before then, or the hour is released.</p>
-          {% endif %}
-          {% if booking.special_requests %}<p class="adm-note"><strong>Guest note:</strong> {{ booking.special_requests }}</p>{% endif %}
-        </div>
-
-        <div class="adm-actions">
-          {% if booking.status == 'pending' %}
-            <form method="post" action="{% url 'admin_booking_status' booking.pk %}">{% csrf_token %}<input type="hidden" name="status" value="confirmed"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-sm btn-block" type="submit">✓ Confirm</button></form>
-          {% endif %}
-          <a class="btn btn-light btn-sm btn-block" href="{% url 'admin_booking_edit' booking.pk %}">Change day, hour or details</a>
-          <a class="btn btn-light btn-sm btn-block" href="{{ booking.get_absolute_url }}">View booking</a>
-          {% if booking.status == 'pending' or booking.status == 'confirmed' %}
-            <form method="post" action="{% url 'admin_booking_status' booking.pk %}" onsubmit="return confirm('Cancel booking {{ booking.reference }} for {{ booking.full_name|escapejs }}? The hour becomes free again and the client is told.');">{% csrf_token %}<input type="hidden" name="status" value="cancelled"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-danger btn-sm btn-block" type="submit">Cancel booking</button></form>
-          {% endif %}
-        </div>
-      </article>
-    {% endfor %}
+  <div class="rec-list">
+    {% for booking in page %}{% include 'admin/_booking_record.html' %}{% endfor %}
   </div>
   {% include '_pagination.html' %}
 {% else %}

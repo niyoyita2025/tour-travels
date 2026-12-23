@@ -257,11 +257,56 @@ class BookingAnalyticsTests(DataMixin, TestCase):
         self.assertNotIn('private@example.com', report.body)
         self.assertNotIn('+250700000000', json.dumps(report.data))
 
-    def test_the_report_can_be_generated_from_the_admin_page(self):
+    def test_daily_weekly_and_monthly_reports_can_be_made_and_downloaded(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        booking = self.book(3, 2)
+        day = booking.travel_date
         self.client.force_login(self.staff)
-        response = self.client.post(reverse('ai_reports'), {'days': '180'}, follow=True)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(AnalyticsReport.objects.count(), 1)
+        for period in ('day', 'week', 'month'):
+            with self.subTest(period=period):
+                response = self.client.post(reverse('ai_reports'), {'period': period, 'date': day.isoformat()}, follow=True)
+                self.assertEqual(response.status_code, 200)
+                report = AnalyticsReport.objects.latest('pk')
+                self.assertEqual(report.data['period'], period)
+                self.assertEqual(report.data['totals']['visits'], 1)
+                self.assertEqual(report.data['totals']['guests'], 2)
+                self.assertContains(response, booking.reference)
+                self.assertContains(response, 'Next steps')
+                self.assertNotContains(response, 'Private Person')
+                pdf = self.client.get(reverse('ai_report_export', args=[report.pk, 'pdf']))
+                self.assertEqual(pdf['Content-Type'], 'application/pdf')
+                self.assertTrue(pdf.content.startswith(b'%PDF'))
+                xlsx = self.client.get(reverse('ai_report_export', args=[report.pk, 'xlsx']))
+                self.assertTrue(xlsx.content.startswith(b'PK'))  # an Excel file is a zip archive
+                self.assertIn('attachment;', xlsx['Content-Disposition'])
+                from io import BytesIO
+                from openpyxl import load_workbook
+                book = load_workbook(BytesIO(xlsx.content))
+                self.assertIn('Visits', book.sheetnames)
+                self.assertEqual(book['Visits']['A2'].value, booking.reference)
+                self.assertNotIn(b'private@example.com', xlsx.content + pdf.content)
+        week = AnalyticsReport.objects.get(data__period='week')
+        self.assertEqual(len(week.data['days']), 7)
+        start = timezone.datetime.fromisoformat(week.data['start']).date()
+        self.assertEqual(start.weekday(), 0)
+        self.assertEqual(start + timedelta(days=6), timezone.datetime.fromisoformat(week.data['end']).date())
+        self.assertEqual(self.client.get(reverse('ai_report_export', args=[week.pk, 'exe'])).status_code, 404)
+        self.client.post(reverse('ai_report_delete', args=[week.pk]))
+        self.assertFalse(AnalyticsReport.objects.filter(pk=week.pk).exists())
+
+    def test_an_older_report_still_opens_and_downloads(self):
+        self.client.force_login(self.staff)
+        report = reports.create(self.staff, 180)
+        self.assertContains(self.client.get(reverse('ai_report_detail', args=[report.pk])), 'Booking report')
+        self.assertTrue(self.client.get(reverse('ai_report_export', args=[report.pk, 'pdf'])).content.startswith(b'%PDF'))
+        self.assertTrue(self.client.get(reverse('ai_report_export', args=[report.pk, 'xlsx'])).content.startswith(b'PK'))
+
+    def test_clients_cannot_open_or_download_reports(self):
+        report = reports.create(self.staff, 180)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse('ai_report_detail', args=[report.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('ai_report_export', args=[report.pk, 'pdf'])).status_code, 403)
 
     def test_clients_cannot_open_the_analytics_pages(self):
         self.client.force_login(self.user)

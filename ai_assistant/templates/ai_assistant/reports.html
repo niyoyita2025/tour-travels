@@ -5,24 +5,48 @@
 <div class="dash-head">
   <div>
     <span class="kicker">AI &amp; analytics</span>
-    <h1>Booking reports</h1>
-    <p style="color:var(--muted);margin:6px 0 0">Each report is written by fixed rules from the booking numbers, so every statement can be traced to the data. Reports hold totals and patterns only.</p>
+    <h1>Reports</h1>
+    <p class="adm-lead">A report for one day, one week or one month: visits, guests, how busy the guide was, places, messages and reviews, compared with the period before, with next steps. Download any report as PDF or Excel.</p>
   </div>
-  <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    {% csrf_token %}
-    <label>Period<br><select class="input" name="days" style="width:auto">
-      {% for w in windows %}<option value="{{ w }}"{% if w == 180 %} selected{% endif %}>{{ w }} days</option>{% endfor %}
-    </select></label>
-    <button class="btn btn-dark" type="submit">Generate a report</button>
-  </form>
 </div>
 
-{% for report in reports %}
-  <details class="panel" style="margin-bottom:14px" {% if forloop.first %}open{% endif %}>
-    <summary style="cursor:pointer;font-weight:700">{{ report.title }} <small style="color:var(--muted);font-weight:400">· created {{ report.created_at|date:"j M Y H:i" }}{% if report.created_by %} by {{ report.created_by.first_name|default:"an administrator" }}{% endif %}</small></summary>
-    <pre style="white-space:pre-wrap;font-family:inherit;line-height:1.6;margin:14px 0 0">{{ report.body }}</pre>
-  </details>
-{% empty %}
-  <div class="panel"><p style="color:var(--muted)">No reports yet. Generate one above.</p></div>
-{% endfor %}
+<form method="post" class="rpt-make">
+  {% csrf_token %}
+  <fieldset class="rpt-periods">
+    <legend>1. Choose the period</legend>
+    {% for value, name in periods.items %}
+      <label class="rpt-period">
+        <input type="radio" name="period" value="{{ value }}"{% if forloop.first %} checked{% endif %}>
+        <span><strong>{{ name }}</strong><small>{% if value == 'day' %}one day{% elif value == 'week' %}Monday to Sunday{% else %}the whole month{% endif %}</small></span>
+      </label>
+    {% endfor %}
+  </fieldset>
+  <div class="field rpt-date">
+    <label for="rpt-date">2. Any date in it</label>
+    <input class="input" type="date" id="rpt-date" name="date" value="{{ today|date:'Y-m-d' }}">
+  </div>
+  <button class="btn btn-primary" type="submit">✦ Generate report</button>
+</form>
+
+<h2 class="rpt-h2">Saved reports</h2>
+{% if reports %}
+  <div class="rpt-list">
+    {% for report in reports %}
+      <article class="rpt-item">
+        <span class="rpt-badge is-{{ report.data.period|default:'old' }}">{{ report.data.period_name|default:'Earlier' }}</span>
+        <div class="rpt-item-main">
+          <a class="rpt-item-title" href="{% url 'ai_report_detail' report.pk %}">{{ report.title }}</a>
+          <small>Created {{ report.created_at|date:"j M Y, H:i" }}{% if report.created_by %} by {{ report.created_by.first_name|default:report.created_by.username }}{% endif %}{% if report.data.totals %} · {{ report.data.totals.visits }} visit{{ report.data.totals.visits|pluralize }}, {{ report.data.totals.guests }} guest{{ report.data.totals.guests|pluralize }}{% endif %}</small>
+        </div>
+        <div class="rpt-item-actions">
+          <a class="btn btn-light btn-sm" href="{% url 'ai_report_detail' report.pk %}">Open</a>
+          <a class="btn btn-light btn-sm" href="{% url 'ai_report_export' report.pk 'pdf' %}">PDF</a>
+          <a class="btn btn-light btn-sm" href="{% url 'ai_report_export' report.pk 'xlsx' %}">Excel</a>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="empty">No reports yet. Choose a period above and generate the first one.</div>
+{% endif %}
 {% endblock %}
