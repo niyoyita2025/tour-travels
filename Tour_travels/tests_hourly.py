@@ -64,10 +64,25 @@ class HourlyTimetableTests(DataMixin, TestCase):
     def test_the_page_greys_out_booked_hours_and_links_free_ones(self):
         self.book(8)
         page = self.client.get(self.destination.get_absolute_url())
-        self.assertContains(page, 'Pick a day and hour')
+        self.assertContains(page, 'Pick a date, then an hour')
         self.assertContains(page, 'hour-chip is-taken')
         self.assertContains(page, f"{reverse('book_destination', args=[self.destination.slug])}?schedule={self.hour(11).pk}")
         self.assertNotContains(page, f"?schedule={self.hour(8).pk}\"")
+
+    def test_the_page_has_a_booking_calendar_marking_free_and_full_dates(self):
+        for hour in range(8, 18, 3):  # 08:00, 11:00, 14:00, 17:00 cover the whole day
+            self.book(hour, user=self.user if hour % 2 else self.other)
+        page = self.client.get(self.destination.get_absolute_url())
+        self.assertContains(page, 'data-book-cal')
+        full = self.day.isoformat()
+        self.assertContains(page, 'book-cal-day is-full')
+        self.assertNotContains(page, f'data-pick="{full}"')  # a fully booked date cannot be picked
+        free_day = self.day + timedelta(days=1)
+        self.assertContains(page, f'data-pick="{free_day.isoformat()}"')
+        self.assertContains(page, f'id="day-{free_day.isoformat()}"')  # its hours, shown when it is picked
+        months = page.context['booking_months']
+        self.assertEqual(months[0]['label'], timezone.localdate().strftime('%B %Y'))
+        self.assertGreaterEqual(sum(month['free_days'] for month in months), 28)
 
     def test_shared_sessions_without_bookings_are_replaced(self):
         tour = Destination.objects.create(name='Old style', summary='s', description='d', max_guests=4)

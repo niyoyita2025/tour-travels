@@ -242,3 +242,38 @@ html[data-theme="dark"] .visit-extras-list button[aria-pressed="true"] { backgro
   .has-book-bar .assistant { bottom: 84px; }
   html[data-theme="dark"] .visit-bar { background: #15211d; }
 }
+
+/* Booking calendar on the destination page: pick a date, then an hour */
+.book-cal { border: 1px solid var(--line); border-radius: 18px; background: white; padding: 16px 18px 18px; margin: 10px 0 18px; }
+.book-cal .cal-key { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: .85rem; margin-bottom: 10px; }
+.book-cal .cal-key span { display: inline-flex; align-items: center; gap: 6px; }
+.book-cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.book-cal-nav h4 { margin: 0; font-size: 1.05rem; }
+.book-cal-arrow { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: transparent; font-size: 1.4rem; line-height: 1; cursor: pointer; color: inherit; }
+.book-cal-arrow:hover:not(:disabled) { border-color: var(--forest); color: var(--forest); }
+.book-cal-arrow:disabled { opacity: .3; cursor: default; }
+.book-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.book-cal-head { text-align: center; font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding-bottom: 2px; }
+.book-cal-day { min-height: 58px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; border: 1.5px solid transparent; }
+.book-cal-day b { font-size: 1rem; }
+.book-cal-day small { font-size: .68rem; line-height: 1.1; }
+.book-cal-day.is-free { background: #e3f4ea; color: #155c3b; border-color: #bfe3cd; }
+.book-cal-day.is-free:hover { border-color: var(--forest); }
+.book-cal-day.is-selected { background: var(--forest); border-color: var(--forest); color: white; box-shadow: 0 6px 16px rgba(21, 92, 59, .25); }
+.book-cal-day.is-full { background: #f1f1f1; color: #8a8a8a; }
+.book-cal-day.is-full b { text-decoration: line-through; }
+.book-cal-day.is-off { color: #b5b5b5; border: 1px dashed #e3e3e3; }
+.book-cal-day.is-past { border-color: transparent; }
+.book-cal-day.is-outside { visibility: hidden; }
+.hour-days.is-picked .hour-day[hidden] { display: none; }
+html[data-theme="dark"] .book-cal { background: #15211d; }
+html[data-theme="dark"] .book-cal-day.is-free { background: #1d3a2f; color: #bfeed6; border-color: #2c5a47; }
+html[data-theme="dark"] .book-cal-day.is-selected { background: #8fd6b5; color: #0f1a16; border-color: #8fd6b5; }
+html[data-theme="dark"] .book-cal-day.is-full { background: #222; color: #777; }
+html[data-theme="dark"] .book-cal-day.is-off { color: #5d6b66; border-color: #2a3632; }
+@media (max-width: 560px) {
+  .book-cal { padding: 12px 10px 14px; }
+  .book-cal-grid { gap: 4px; }
+  .book-cal-day { min-height: 46px; border-radius: 10px; }
+  .book-cal-day small { font-size: .6rem; }
+}

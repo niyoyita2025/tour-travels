@@ -152,7 +152,7 @@
       {# ================= Book ================= #}
       <section class="attr-section" id="book">
         <h2>Book your free visit</h2>
-        <p class="hours-intro">Choose a free hour. It is yours alone: one group at a time, so once a group books an hour,
+        <p class="hours-intro">Pick a date on the calendar, then a free hour. The hour is yours alone: one group at a time, so once a group books an hour,
           the next guest takes the next free one.</p>
 
         {% if booking_days %}
@@ -168,15 +168,48 @@
           </div>
           {% endif %}
 
-          <h3>Pick a day and hour</h3>
-          <div class="hours-legend" aria-hidden="true">
-            <span><i class="dot free"></i>Free – tap to book</span>
-            <span><i class="dot taken"></i>Booked</span>
-            <span><i class="dot closed"></i>Passed or closed</span>
+          <h3>Pick a date, then an hour</h3>
+          <div class="book-cal" data-book-cal>
+            <div class="hours-legend cal-key" aria-hidden="true">
+              <span><i class="dot free"></i>Free hours</span>
+              <span><i class="dot taken"></i>Fully booked</span>
+              <span><i class="dot closed"></i>Not offered</span>
+            </div>
+            {% for month in booking_months %}
+              <div class="book-cal-month" data-cal-month>
+                <div class="book-cal-nav">
+                  <button type="button" class="book-cal-arrow" data-cal-prev aria-label="Previous month">‹</button>
+                  <h4>{{ month.label }}</h4>
+                  <button type="button" class="book-cal-arrow" data-cal-next aria-label="Next month">›</button>
+                </div>
+                <div class="book-cal-grid">
+                  {% for name in weekday_names %}<span class="book-cal-head">{{ name }}</span>{% endfor %}
+                  {% for week in month.weeks %}{% for cell in week %}
+                    {% if not cell.in_month %}
+                      <span class="book-cal-day is-outside" aria-hidden="true"></span>
+                    {% elif cell.entry and cell.entry.free_count %}
+                      <a class="book-cal-day is-free" href="#day-{{ cell.date|date:'Y-m-d' }}" data-pick="{{ cell.date|date:'Y-m-d' }}"
+                         aria-label="{{ cell.date|date:'l j F' }}: {{ cell.entry.free_count }} free hour{{ cell.entry.free_count|pluralize }}">
+                        <b>{{ cell.date.day }}</b><small>{{ cell.entry.free_count }} free</small></a>
+                    {% elif cell.entry %}
+                      <span class="book-cal-day is-full" aria-label="{{ cell.date|date:'l j F' }}: fully booked"><b>{{ cell.date.day }}</b><small>Booked</small></span>
+                    {% else %}
+                      <span class="book-cal-day is-off{% if cell.past %} is-past{% endif %}"><b>{{ cell.date.day }}</b></span>
+                    {% endif %}
+                  {% endfor %}{% endfor %}
+                </div>
+              </div>
+            {% endfor %}
           </div>
-          <div class="hour-days">
+
+          <div class="hour-days" data-hour-days>
+            <div class="hours-legend" aria-hidden="true">
+              <span><i class="dot free"></i>Free – tap to book</span>
+              <span><i class="dot taken"></i>Booked</span>
+              <span><i class="dot closed"></i>Passed or closed</span>
+            </div>
             {% for day in booking_days %}
-              <div class="hour-day">
+              <div class="hour-day" id="day-{{ day.date|date:'Y-m-d' }}" data-day="{{ day.date|date:'Y-m-d' }}">
                 <div class="hour-day-head">
                   <div>
                     <strong>{{ day.date|date:"l j F" }}</strong>
@@ -198,7 +231,7 @@
               </div>
             {% endfor %}
           </div>
-          <p class="hours-more"><a class="linkish" href="{% url 'visit_calendar' destination.slug %}">See more dates on the calendar →</a></p>
+          <p class="hours-more"><a class="linkish" href="{% url 'visit_calendar' destination.slug %}">Need a later date? Open the full calendar →</a></p>
         {% else %}
           <div class="empty" style="padding:26px">No open hours right now. <a class="linkish" href="{% url 'contact' %}?place={{ destination.slug }}">Ask us about other dates</a>.</div>
         {% endif %}

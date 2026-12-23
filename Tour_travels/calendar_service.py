@@ -265,13 +265,14 @@ def upcoming_bookable_slots(destination, limit=10, days=120, today=None):
     return open_slots[:limit]
 
 
-def hours_by_day(destination, days=7, look_ahead=60, today=None):
+def hours_by_day(destination, days=7, look_ahead=60, today=None, include_full=False):
     """
     The place's next `days` dates that still have a free start time, each with every start time of that date:
       free   – can be booked now (the link books that exact hour);
       taken  – another group has it, or its place time runs into it;
       closed – closed by staff or already started.
     The next guest therefore sees which hours are gone and picks the next free one.
+    With `include_full`, dates whose hours are all gone are listed too (free_count 0), for the booking calendar.
     """
     today = today or timezone.localdate()
     slots = schedules_in_range(today, today + timedelta(days=look_ahead), destination)
@@ -292,13 +293,37 @@ def hours_by_day(destination, days=7, look_ahead=60, today=None):
                           'book_url': (f"{reverse('book_destination', args=[destination.slug])}?schedule={slot.pk}"
                                        if state == 'free' else '')})
         free = [h for h in hours if h['state'] == 'free']
-        if not free:
+        if not free and not include_full:
             continue
-        result.append({'date': day, 'hours': hours, 'free_count': len(free), 'next_free': free[0],
+        result.append({'date': day, 'hours': hours, 'free_count': len(free), 'next_free': free[0] if free else None,
                        'taken_count': sum(1 for h in hours if h['state'] == 'taken')})
-        if len(result) >= days:
+        if sum(1 for entry in result if entry['free_count']) >= days:
             break
     return result
+
+
+def booking_months(booking_days, today=None):
+    """
+    Month grids (Monday first) for the booking calendar on a destination page, from today's month to the month of
+    the last date in `booking_days`. Each cell has its date, whether it is in the month or past, and its entry from
+    `booking_days` (None when no start time is offered that day).
+    """
+    if not booking_days:
+        return []
+    today = today or timezone.localdate()
+    by_date = {entry['date']: entry for entry in booking_days}
+    last = max(by_date)
+    year, month = today.year, today.month
+    months = []
+    while (year, month) <= (last.year, last.month):
+        weeks = [[{'date': day, 'in_month': day.month == month, 'past': day < today,
+                   'entry': by_date.get(day) if day.month == month else None}
+                  for day in week]
+                 for week in pycal.Calendar(firstweekday=0).monthdatescalendar(year, month)]
+        months.append({'label': date(year, month, 1).strftime('%B %Y'), 'weeks': weeks,
+                       'free_days': sum(1 for week in weeks for cell in week if cell['entry'] and cell['entry']['free_count'])})
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return months
 
 
 def slot_status(slot):

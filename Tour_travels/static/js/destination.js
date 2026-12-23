@@ -49,6 +49,51 @@
     refresh();
   }
 
+  // Booking calendar: one month at a time; picking a date shows that date's hours below it.
+  var cal = document.querySelector('[data-book-cal]');
+  if (cal) {
+    var months = Array.prototype.slice.call(cal.querySelectorAll('[data-cal-month]'));
+    var picks = Array.prototype.slice.call(cal.querySelectorAll('[data-pick]'));
+    var days = Array.prototype.slice.call(document.querySelectorAll('[data-day]'));
+    var showMonth = function (index) {
+      months.forEach(function (month, i) {
+        month.hidden = i !== index;
+        month.querySelector('[data-cal-prev]').disabled = i === 0;
+        month.querySelector('[data-cal-next]').disabled = i === months.length - 1;
+      });
+    };
+    var pick = function (iso) {
+      days.forEach(function (day) { day.hidden = day.getAttribute('data-day') !== iso; });
+      picks.forEach(function (link) {
+        var on = link.getAttribute('data-pick') === iso;
+        link.classList.toggle('is-selected', on);
+        link.setAttribute('aria-current', on ? 'date' : 'false');
+      });
+    };
+    document.querySelector('[data-hour-days]').classList.add('is-picked');
+    months.forEach(function (month, i) {
+      month.querySelector('[data-cal-prev]').addEventListener('click', function () { showMonth(i - 1); });
+      month.querySelector('[data-cal-next]').addEventListener('click', function () { showMonth(i + 1); });
+    });
+    picks.forEach(function (link) {
+      link.addEventListener('click', function (event) {
+        event.preventDefault();
+        pick(link.getAttribute('data-pick'));
+        var hours = document.querySelector('[data-hour-days]');
+        if (hours.getBoundingClientRect().top > window.innerHeight - 120) {
+          hours.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+    if (picks.length) {
+      var first = picks[0];
+      showMonth(months.indexOf(first.closest('[data-cal-month]')));
+      pick(first.getAttribute('data-pick'));
+    } else {
+      showMonth(0);
+    }
+  }
+
   // Long descriptions: show five lines, then "Read more".
   var text = document.querySelector('[data-clamp]');
   var more = document.querySelector('[data-more]');
