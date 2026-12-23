@@ -238,7 +238,7 @@ def package_detail(request, slug):
             review_form = ReviewForm()
     top_up_dates(package)  # automatic destination tours always have dates ahead
     open_dates = [{'slot': slot, 'status': slot_status(slot)} for slot in upcoming_bookable_slots(package)]
-    booking_days = hours_by_day(package)
+    booking_days = hours_by_day(package, days=4)
     my_bookings = []
     if request.user.is_authenticated:
         my_bookings = (request.user.bookings

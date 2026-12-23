@@ -1,0 +1,65 @@
+/* Tour page: builds on destination.css (attr-*) with a facts row, hour picker, route, steps and booking card. */
+
+.tour-facts { list-style: none; padding: 0; margin: 18px 0 0; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tour-facts li { display: flex; gap: 12px; align-items: center; background: white; border: 1px solid var(--line);
+  border-radius: 14px; padding: 12px 14px; }
+.tour-fact-icon { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+  background: #eef4f0; font-size: 1.1rem; }
+.tour-facts small { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tour-facts strong { display: block; font-size: .93rem; color: var(--forest); line-height: 1.3; }
+
+.tour-ticks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 20px; }
+.tour-ticks li { position: relative; padding-left: 28px; line-height: 1.5; }
+.tour-ticks li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%;
+  background: #e4f5ec; color: #12603f; font-size: .75rem; font-weight: 800; display: grid; place-items: center; }
+
+.tour-places { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.tour-places li { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: white; }
+.tour-place-img { width: 64px; height: 64px; border-radius: 10px; background: #dfe6e1 center / cover; flex: none; }
+.tour-places small { display: block; color: var(--muted); font-size: .82rem; }
+
+.tour-route { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: #f4f7f5; border-radius: 14px; padding: 14px 18px; }
+.tour-route small { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tour-route strong { color: var(--forest); }
+.tour-route-line { flex: 1 1 40px; min-width: 40px; border-top: 2px dashed #b9cbc1; }
+
+.tour-steps { list-style: none; counter-reset: step; padding: 0; margin: 0; }
+.tour-steps li { counter-increment: step; position: relative; padding: 0 0 16px 44px; line-height: 1.55; }
+.tour-steps li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--forest); color: white; font-weight: 800; font-size: .85rem; display: grid; place-items: center; }
+.tour-steps li::after { content: ''; position: absolute; left: 13px; top: 28px; bottom: 2px; border-left: 2px solid #d5e0da; }
+.tour-steps li:last-child::after { display: none; }
+
+.tour-mine { margin-top: 22px; }
+.tour-mine ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.tour-mine li { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: white; }
+.tour-mine li div { flex: 1; min-width: 180px; }
+.tour-mine small { display: block; color: var(--muted); }
+
+.tour-score { display: flex; align-items: center; gap: 16px; margin: 16px 0 6px; }
+.tour-score strong { font-size: 2.6rem; color: var(--forest); line-height: 1; }
+.tour-score span { display: block; color: var(--muted); font-size: .88rem; margin-top: 4px; }
+
+.tour-card { display: flex; flex-direction: column; gap: 4px; }
+.tour-card .next-hour-time { font-size: 2.3rem; }
+.tour-card-points { list-style: none; padding: 12px 0 0; margin: 12px 0 0; border-top: 1px solid var(--line); font-size: .88rem; display: grid; gap: 6px; }
+.tour-card-note { font-size: .82rem; color: var(--muted); margin: 10px 0; }
+
+@media (max-width: 650px) {
+  .tour-facts { grid-template-columns: 1fr 1fr; }
+  .tour-facts li { padding: 10px; gap: 8px; }
+  .tour-fact-icon { width: 32px; height: 32px; }
+}
+
+html[data-theme="dark"] .tour-facts li, html[data-theme="dark"] .tour-places li,
+html[data-theme="dark"] .tour-mine li { background: #15211d; }
+html[data-theme="dark"] .tour-fact-icon, html[data-theme="dark"] .tour-route { background: #1b2924; }
+html[data-theme="dark"] .tour-facts strong, html[data-theme="dark"] .tour-route strong,
+html[data-theme="dark"] .tour-score strong { color: #8fd6b5; }
+html[data-theme="dark"] .tour-steps li::before { background: #2f7d5a; }
+html[data-theme="dark"] .tour-steps li::after { border-left-color: #2a3d35; }
+html[data-theme="dark"] .tour-ticks li::before { background: #173d2c; color: #b8ecd0; }
+.tour .attr-card { top: 176px; }
+/* The page already scrolls clear of the header; this adds only the height of the section bar. */
+.tour .attr-section { scroll-margin-top: 60px; }
